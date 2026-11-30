@@ -76,12 +76,21 @@ html.overlay-document body {
 [class*="_statusZone_"] {
   z-index: 40 !important;
   opacity: 1 !important;
-  pointer-events: auto !important;
+  pointer-events: none !important;
 }
 
 [class*="_statusZone_"] > * {
   opacity: 1 !important;
   transform: none !important;
+  pointer-events: none !important;
+}
+
+[class*="_statusZone_"] button,
+[class*="_statusZone_"] input,
+[class*="_statusZone_"] select,
+[class*="_statusZone_"] [role="button"],
+[class*="_statusZone_"] [role="radio"],
+[class*="_statusZone_"] [role="slider"] {
   pointer-events: auto !important;
 }
 
