@@ -3,6 +3,8 @@
 (() => {
     let updateCurrentMusicXml = null;
     let restoreCurrentMusicXml = null;
+    let originalMusicXml = null;
+    let currentMusicXml = null;
 
     function installMenuFilePicker() {
         const scorePicker = document.createElement("input");
@@ -45,6 +47,9 @@
     }
 
     function initialize(dependencies) {
+        if (!dependencies) {
+            throw new TypeError("FileActions.initialize requires dependencies.");
+        }
         let pendingMusicXml = null;
         let isEditorReady = false;
         let renderRequest = 0;
@@ -87,9 +92,16 @@
                 window.PartitionClick.setMusicXmlDocument(xmlDocument);
                 await osmd.load(xmlDocument);
                 if (request !== renderRequest) return false;
+                const hideEntireScore = window.InstrumentActions.prepareHiddenInstrumentStaves(xmlDocument);
                 osmd.render();
+                window.InstrumentActions.applyHiddenVoiceVisibility();
                 window.SelectionActions.refreshVoiceHighlight();
                 window.PlayActions.onScoreRendered();
+                if (hideEntireScore) {
+                    for (const svg of scoreContainer.querySelectorAll("svg")) {
+                        svg.style.visibility = "hidden";
+                    }
+                }
                 if (scrollPosition) {
                     scoreElement.scrollLeft = scrollPosition.left;
                     scoreElement.scrollTop = scrollPosition.top;
@@ -115,6 +127,7 @@
         }
 
         async function applyMusicXmlDocument(xmlDocument, content, description) {
+            currentMusicXml = content;
             if (description) window.HistoryActions.recordChange(description, content);
             if (isEditorReady) {
                 dependencies.editorWindow.postMessage({
@@ -140,11 +153,19 @@
             if (xmlDocument.querySelector("parsererror")) {
                 throw new Error("The selected history entry is not valid MusicXML.");
             }
+            window.InstrumentActions.updateSetupInstrumentData(xmlDocument);
             return applyMusicXmlDocument(xmlDocument, content, null);
         }
 
         updateCurrentMusicXml = updateMusicXmlDocument;
         restoreCurrentMusicXml = restoreMusicXmlDocument;
+        window.InstrumentActions.initialize({
+            updateMusicXml: updateMusicXmlDocument,
+            updateSetupInstruments: dependencies.updateSetupInstruments,
+            getCurrentMusicXmlDocument: () => window.PartitionClick.getMusicXmlDocument(),
+            renderMusicXmlDocument,
+            osmd
+        });
 
         function deliverPendingMusicXml() {
             if (!pendingMusicXml || !isEditorReady) return;
@@ -160,12 +181,16 @@
 
         function openMusicXmlInEditor(event, message) {
             currentMusicXmlName = message.name;
+            originalMusicXml = message.content;
             const xmlDocument = new DOMParser().parseFromString(message.content, "application/xml");
             let content = message.content;
             if (!xmlDocument.querySelector("parsererror")) {
+                window.InstrumentActions.resetHiddenVoiceVisibility();
                 window.ConfigFileActions.prepareScoreCredits(xmlDocument);
                 content = new XMLSerializer().serializeToString(xmlDocument);
+                window.InstrumentActions.updateSetupInstrumentData(xmlDocument);
             }
+            currentMusicXml = content;
             pendingMusicXml = { name: message.name, content };
             window.HistoryActions.startSession(message.name, content);
             dependencies.selectEditActivity();
@@ -180,13 +205,19 @@
         }
 
         function refreshMusicXml(event, message) {
+            currentMusicXml = message.content;
             renderMusicXml(message.content, "Edited MusicXML");
         }
 
         function recordEditorChange(event, message) {
+            currentMusicXml = message.content;
             const xmlDocument = new DOMParser().parseFromString(message.content, "application/xml");
             if (xmlDocument.querySelector("parsererror")) return;
             window.HistoryActions.recordChange("Edited MusicXML", message.content);
+        }
+
+        function recordEditorDraft(event, message) {
+            currentMusicXml = message.content;
         }
 
         window.ButtonActionList.addMessages(window, "viritura-index-new", [
@@ -212,12 +243,19 @@
                 source: dependencies.editorWindow,
                 types: { content: "string" },
                 handler: "recordEditorChange"
+            },
+            {
+                message: "musicxml-draft-changed",
+                source: dependencies.editorWindow,
+                types: { content: "string" },
+                handler: "recordEditorDraft"
             }
         ], {
             openMusicXmlInEditor,
             markEditorFrameReady,
             refreshMusicXml,
-            recordEditorChange
+            recordEditorChange,
+            recordEditorDraft
         });
     }
 
@@ -232,6 +270,29 @@
             }
             return updateCurrentMusicXml(xmlDocument, description);
         },
+        addInstrument(name, defaults) {
+            return window.InstrumentActions.addInstrument(name, defaults);
+        },
+        deleteInstrument(name) {
+            return window.InstrumentActions.deleteInstrument(name);
+        },
+        reorderInstruments(orderedNames) {
+            return window.InstrumentActions.reorderInstruments(orderedNames);
+        },
+        getInstrumentConfiguration(name) {
+            return window.InstrumentActions.getInstrumentConfiguration(name);
+        },
+        updateInstrumentConfiguration(name, configuration) {
+            return window.InstrumentActions.updateInstrumentConfiguration(name, configuration);
+        },
+        setVoiceVisibility(partId, staffNumber, voiceId, hidden) {
+            return window.InstrumentActions.setVoiceVisibility(
+                partId,
+                staffNumber,
+                voiceId,
+                hidden
+            );
+        },
         restoreMusicXml(content) {
             if (typeof content !== "string") {
                 throw new TypeError("FileActions.restoreMusicXml requires MusicXML text.");
@@ -240,6 +301,13 @@
                 throw new Error("FileActions must be initialized before restoring MusicXML.");
             }
             return restoreCurrentMusicXml(content);
+        },
+        getReviewContent() {
+            if (originalMusicXml === null || currentMusicXml === null) return null;
+            return {
+                original: originalMusicXml,
+                current: currentMusicXml
+            };
         }
     });
 
