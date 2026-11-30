@@ -10,6 +10,43 @@
   <link rel="stylesheet" href="../../assets/navigation.css">
   <script src="../../assets/button-action-list.js"></script>
   <script defer src="../../assets/local-frame.js"></script>
+  <style>
+    [data-draggable-instrument] {
+      position: relative;
+    }
+
+    [data-draggable-instrument].is-dragging {
+      opacity: 0.45 !important;
+    }
+
+    [data-draggable-instrument][data-drop-position="before"]::before,
+    [data-draggable-instrument][data-drop-position="after"]::after {
+      position: absolute;
+      right: 0;
+      left: 0;
+      height: 2px;
+      background: var(--accent, #215e4e);
+      content: "";
+      pointer-events: none;
+    }
+
+    [data-draggable-instrument][data-drop-position="before"]::before {
+      top: 0;
+    }
+
+    [data-draggable-instrument][data-drop-position="after"]::after {
+      bottom: 0;
+    }
+
+    .instrument-drag-handle {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .instrument-drag-handle:active {
+      cursor: grabbing;
+    }
+  </style>
 </head>
 
 <body>
@@ -55,7 +92,7 @@
           <div class="_label_s0rmd_3 ">
             <span class="_text_s0rmd_21">Instruments</span>
           </div>
-          <div draggable="false" style="position: relative; opacity: 1;">
+          <div data-instrument-template draggable="false" style="position: relative; opacity: 1;" hidden>
             <div class="_root_1yywh_1">
               <div class="_headerRow_1yywh_5">
                 <button type="button" class="_row_67odc_3 _comfortable_67odc_40 _headerDisclosure_1yywh_10"
@@ -66,6 +103,20 @@
                       style="transition: transform 120ms; transform: rotate(0deg); color: var(--text-muted); flex-shrink: 0;">
                       <path d="m9 18 6-6-6-6"></path>
                     </svg></span><span class="_body_67odc_64">Piano</span>
+                </button>
+                <button type="button"
+                    class="_button_4hx0m_4 _sm_4hx0m_85 _ghost_4hx0m_186 _iconShape_4hx0m_112 instrument-drag-handle"
+                    data-instrument-drag-handle draggable="true" aria-label="Drag to reorder Piano"
+                    title="Drag to reorder">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+                      fill="currentColor" aria-hidden="true">
+                      <circle cx="9" cy="5" r="1.5"></circle>
+                      <circle cx="15" cy="5" r="1.5"></circle>
+                      <circle cx="9" cy="12" r="1.5"></circle>
+                      <circle cx="15" cy="12" r="1.5"></circle>
+                      <circle cx="9" cy="19" r="1.5"></circle>
+                      <circle cx="15" cy="19" r="1.5"></circle>
+                    </svg>
                 </button>
                 <button class="_button_4hx0m_4 _sm_4hx0m_85 _ghost_4hx0m_186 _iconShape_4hx0m_112 _headerMenu_1yywh_14"
                   aria-label="Instrument actions for Piano" type="button" data-state="closed"
@@ -79,8 +130,10 @@
                   </svg>
                 </button>
               </div>
+              <div data-instrument-voices role="list" aria-label="Voices" hidden></div>
             </div>
           </div>
+          <div data-instruments-list role="list" aria-live="polite"></div>
         </div>
         <div class="_footer_3cc04_208">
           <button class="_button_4hx0m_4 _sm_4hx0m_85 _defaultVariant_4hx0m_156 _fullWidth_4hx0m_415" type="button"
@@ -92,6 +145,286 @@
     </div>
   </div>
   <script>
+    const instrumentsList = document.querySelector("[data-instruments-list]");
+    const instrumentTemplate = document.querySelector("[data-instrument-template]");
+    const expandedInstruments = new Set();
+    let draggedInstrument = null;
+    let dropTarget = null;
+
+    function getStaffKey(partId, staffNumber) {
+      return JSON.stringify([partId, String(staffNumber)]);
+    }
+
+    function renderVoiceRows(voiceList, instrumentName, staff, hiddenVoices, multipleStaves) {
+      voiceList.replaceChildren();
+      staff.voices.forEach(voiceId => {
+        const row = document.createElement("div");
+        row.setAttribute("role", "listitem");
+        row.dataset.voiceId = voiceId;
+        row.style.cssText = "display: flex; align-items: center; justify-content: space-between; padding-inline-start: 1.5rem;";
+
+        const label = document.createElement("span");
+        label.textContent = `Voice ${voiceId}`;
+
+        const hidden = hiddenVoices.includes(voiceId);
+        const visibilityButton = document.createElement("button");
+        visibilityButton.type = "button";
+        visibilityButton.className = "_button_4hx0m_4 _sm_4hx0m_85 _ghost_4hx0m_186";
+        visibilityButton.dataset.voiceVisibility = "true";
+        visibilityButton.dataset.instrumentName = instrumentName;
+        visibilityButton.dataset.partId = staff.partId;
+        visibilityButton.dataset.staffNumber = staff.staffNumber;
+        visibilityButton.dataset.voiceId = voiceId;
+        visibilityButton.setAttribute("aria-pressed", String(hidden));
+        const staffLabel = multipleStaves ? ` on ${staff.label}` : "";
+        visibilityButton.setAttribute(
+          "aria-label",
+          `${hidden ? "Show" : "Hide"} voice ${voiceId}${staffLabel} in ${instrumentName}`
+        );
+        visibilityButton.textContent = hidden ? "Show" : "Hide";
+
+        row.append(label, visibilityButton);
+        voiceList.append(row);
+      });
+    }
+
+    function renderInstrumentVoices(voiceList, instrumentName, staves, hiddenVoices) {
+      voiceList.replaceChildren();
+      const multipleStaves = staves.length > 1;
+      staves.forEach(staff => {
+        const staffVoiceList = multipleStaves ? document.createElement("div") : voiceList;
+        if (multipleStaves) {
+          const staffGroup = document.createElement("section");
+          staffGroup.setAttribute("role", "group");
+          staffGroup.setAttribute("aria-label", staff.label);
+          staffGroup.style.paddingInlineStart = "0.75rem";
+
+          const staffLabel = document.createElement("div");
+          staffLabel.textContent = staff.label;
+          staffLabel.style.cssText = "font-size: 0.75rem; color: var(--text-muted); padding-top: 0.35rem;";
+
+          staffVoiceList.setAttribute("role", "list");
+          staffGroup.append(staffLabel, staffVoiceList);
+          voiceList.append(staffGroup);
+        }
+        renderVoiceRows(
+          staffVoiceList,
+          instrumentName,
+          staff,
+          hiddenVoices[getStaffKey(staff.partId, staff.staffNumber)] || [],
+          multipleStaves
+        );
+      });
+    }
+
+    function renderInstruments(instruments, voicesByInstrument, hiddenVoices) {
+      instrumentsList.replaceChildren();
+      const groups = new Map();
+      instruments.forEach(name => {
+        const key = name.trim().toLocaleLowerCase();
+        const group = groups.get(key);
+        if (group) {
+          group.staffCount++;
+        } else {
+          groups.set(key, { name, staffCount: 1 });
+        }
+      });
+
+      groups.forEach(({ name, staffCount }, key) => {
+        const instrument = instrumentTemplate.cloneNode(true);
+        instrument.hidden = false;
+        instrument.dataset.draggableInstrument = "true";
+        instrument.dataset.instrumentName = name;
+        instrument.draggable = false;
+        const disclosure = instrument.querySelector("button._headerDisclosure_1yywh_10");
+        const dragHandle = instrument.querySelector("[data-instrument-drag-handle]");
+        const actions = instrument.querySelector("button._headerMenu_1yywh_14");
+        const voiceList = instrument.querySelector("[data-instrument-voices]");
+        const staves = voicesByInstrument[key] || [];
+        const displayedStaffCount = Math.max(staffCount, staves.length);
+        const expanded = expandedInstruments.has(key);
+        disclosure.dataset.ui = name;
+        disclosure.dataset.existingInstrument = name;
+        disclosure.querySelector("._body_67odc_64").textContent = name;
+        dragHandle.setAttribute(
+          "aria-label",
+          `Drag to reorder ${name}; use the arrow keys to change its position`
+        );
+        dragHandle.title = `Drag to reorder ${name}`;
+        disclosure.setAttribute("aria-expanded", String(expanded));
+        disclosure.dataset.state = expanded ? "open" : "closed";
+        disclosure.querySelector("svg").style.transform = expanded ? "rotate(90deg)" : "rotate(0deg)";
+        voiceList.hidden = !expanded;
+        renderInstrumentVoices(
+          voiceList,
+          name,
+          staves,
+          hiddenVoices
+        );
+        if (displayedStaffCount > 1) {
+          disclosure.setAttribute("aria-label", `${name}, ${displayedStaffCount} staves`);
+        }
+        actions.dataset.ui = `Instrument actions for ${name}`;
+        actions.dataset.instrumentName = name;
+        actions.setAttribute("aria-label", `Instrument actions for ${name}`);
+        instrument.setAttribute("role", "listitem");
+        instrumentsList.append(instrument);
+      });
+    }
+
+    function getInstrumentItem(target) {
+      if (!(target instanceof Element)) return null;
+      const item = target.closest("[data-draggable-instrument]");
+      return item && instrumentsList.contains(item) ? item : null;
+    }
+
+    function clearDropPosition() {
+      if (dropTarget) dropTarget.removeAttribute("data-drop-position");
+      dropTarget = null;
+    }
+
+    function getInstrumentOrder() {
+      return Array.from(instrumentsList.children)
+        .filter(instrument => instrument.dataset.instrumentName)
+        .map(instrument => instrument.dataset.instrumentName);
+    }
+
+    function sendInstrumentOrder() {
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "setup-instrument-order",
+        instrumentOrder: JSON.stringify(getInstrumentOrder())
+      }, "*");
+    }
+
+    function moveInstrumentBefore(instrument, target, after) {
+      if (!instrument || !target || instrument === target) return false;
+      const previousOrder = getInstrumentOrder().join("\u0000");
+      const reference = after ? target.nextElementSibling : target;
+      instrumentsList.insertBefore(instrument, reference);
+      const changed = previousOrder !== getInstrumentOrder().join("\u0000");
+      if (changed) sendInstrumentOrder();
+      return changed;
+    }
+
+    instrumentsList.addEventListener("dragstart", event => {
+      if (!(event.target instanceof Element)) return;
+      const handle = event.target.closest("[data-instrument-drag-handle]");
+      const instrument = handle && getInstrumentItem(handle);
+      if (!instrument) return;
+      draggedInstrument = instrument;
+      instrument.classList.add("is-dragging");
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", instrument.dataset.instrumentName);
+      }
+    });
+
+    instrumentsList.addEventListener("dragover", event => {
+      if (!draggedInstrument) return;
+      const target = getInstrumentItem(event.target);
+      if (!target || target === draggedInstrument) {
+        clearDropPosition();
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      const after = event.clientY >= target.getBoundingClientRect().top +
+        target.getBoundingClientRect().height / 2;
+      if (dropTarget !== target ||
+          target.dataset.dropPosition !== (after ? "after" : "before")) {
+        clearDropPosition();
+        dropTarget = target;
+        target.dataset.dropPosition = after ? "after" : "before";
+      }
+    });
+
+    instrumentsList.addEventListener("drop", event => {
+      if (!draggedInstrument) return;
+      const target = getInstrumentItem(event.target);
+      if (!target) return;
+      event.preventDefault();
+      const after = target.dataset.dropPosition === "after";
+      moveInstrumentBefore(draggedInstrument, target, after);
+      clearDropPosition();
+    });
+
+    instrumentsList.addEventListener("dragend", () => {
+      draggedInstrument?.classList.remove("is-dragging");
+      draggedInstrument = null;
+      clearDropPosition();
+    });
+
+    instrumentsList.addEventListener("keydown", event => {
+      if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      const handle = event.target instanceof Element
+        ? event.target.closest("[data-instrument-drag-handle]")
+        : null;
+      const instrument = handle && getInstrumentItem(handle);
+      if (!instrument) return;
+      const target = event.key === "ArrowUp"
+        ? instrument.previousElementSibling
+        : instrument.nextElementSibling;
+      if (!target || !target.dataset.instrumentName) return;
+      event.preventDefault();
+      moveInstrumentBefore(instrument, target, event.key === "ArrowDown");
+      handle.focus();
+    });
+
+    window.ButtonActionList.add(document, "click", "Toggle instrument voices", event => {
+      if (!(event.target instanceof Element)) return;
+      const disclosure = event.target.closest("button._headerDisclosure_1yywh_10");
+      if (!disclosure) return;
+      const instrumentName = disclosure.dataset.existingInstrument;
+      const key = instrumentName.trim().toLocaleLowerCase();
+      const expanded = disclosure.getAttribute("aria-expanded") !== "true";
+      if (expanded) expandedInstruments.add(key);
+      else expandedInstruments.delete(key);
+      disclosure.setAttribute("aria-expanded", String(expanded));
+      disclosure.dataset.state = expanded ? "open" : "closed";
+      disclosure.querySelector("svg").style.transform = expanded ? "rotate(90deg)" : "rotate(0deg)";
+      disclosure.closest("._root_1yywh_1").querySelector("[data-instrument-voices]").hidden = !expanded;
+    });
+
+    window.ButtonActionList.add(document, "click", "Configure instrument", event => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest("button._headerMenu_1yywh_14[data-instrument-name]");
+      if (!button) return;
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "setup-instrument-settings",
+        instrumentName: button.dataset.instrumentName
+      }, "*");
+    });
+
+    window.ButtonActionList.add(document, "click", "Toggle voice visibility", event => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest("button[data-voice-visibility]");
+      if (!button) return;
+      const hidden = button.getAttribute("aria-pressed") !== "true";
+      const instrumentName = button.dataset.instrumentName;
+      const partId = button.dataset.partId;
+      const staffNumber = button.dataset.staffNumber;
+      const voiceId = button.dataset.voiceId;
+      button.setAttribute("aria-pressed", String(hidden));
+      const staffLabel = button.closest('[role="group"]')?.getAttribute("aria-label");
+      const staffSuffix = staffLabel ? ` on ${staffLabel}` : "";
+      button.setAttribute(
+        "aria-label",
+        `${hidden ? "Show" : "Hide"} voice ${voiceId}${staffSuffix} in ${instrumentName}`
+      );
+      button.textContent = hidden ? "Show" : "Hide";
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "setup-voice-visibility",
+        instrumentName,
+        partId,
+        staffNumber,
+        voiceId,
+        hidden
+      }, "*");
+    });
+
     window.ButtonActionList.add(document, "click", "Navigate setup tabs", event => {
       if (!(event.target instanceof Element)) return;
       const tab = event.target.closest('button[role="tab"][data-ui]');
@@ -102,6 +435,42 @@
         tab: tab.dataset.ui
       }, "*");
     });
+
+    window.ButtonActionList.add(document, "click", "Open instrument dialog", event => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest('button[data-ui^="Add instrument"]');
+      if (!button) return;
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "setup-open-instruments"
+      }, "*");
+    });
+
+    window.addEventListener("message", event => {
+      const message = event.data;
+      if (event.source !== window.parent || !message ||
+          message.channel !== "viritura-setup" || message.type !== "setup-instruments-update" ||
+          !Array.isArray(message.instruments) ||
+          !message.instruments.every(name => typeof name === "string") ||
+          !message.voices || typeof message.voices !== "object" ||
+          !Object.values(message.voices).every(staves =>
+            Array.isArray(staves) && staves.every(staff =>
+              staff && typeof staff.partId === "string" &&
+              typeof staff.staffNumber === "string" && typeof staff.label === "string" &&
+              Array.isArray(staff.voices) && staff.voices.every(voice => typeof voice === "string")
+            )
+          ) ||
+          !message.hiddenVoices || typeof message.hiddenVoices !== "object" ||
+          !Object.values(message.hiddenVoices).every(voices =>
+            Array.isArray(voices) && voices.every(voice => typeof voice === "string")
+          )) return;
+      renderInstruments(message.instruments, message.voices, message.hiddenVoices);
+    });
+
+    window.parent.postMessage({
+      channel: "viritura-index-new",
+      type: "setup-instruments-ready"
+    }, "*");
   </script>
 </body>
 
