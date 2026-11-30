@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="fr" data-theme="light" class="overlay-document">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="../../assets/notation.css">
+  <link rel="stylesheet" href="../../assets/interface.css">
+  <link rel="stylesheet" href="../../assets/navigation.css">
+  <style>
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: transparent;
+    }
+
+    .text-dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: rgb(0 0 0 / 35%);
+      pointer-events: auto;
+    }
+
+    .instrument-settings-dialog {
+      position: relative;
+      width: min(44rem, calc(100vw - 2rem));
+      max-height: calc(100vh - 2rem);
+      overflow: auto;
+      background: var(--surface, #fff);
+      color: var(--text, #222);
+      box-shadow: 0 1rem 3rem rgb(0 0 0 / 24%);
+    }
+
+    .instrument-settings-header,
+    .instrument-settings-footer {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+    }
+
+    .instrument-settings-header {
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border, #d6d6d6);
+    }
+
+    .instrument-settings-header h1 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .instrument-settings-body {
+      display: grid;
+      gap: 1rem;
+      padding: 1.25rem;
+    }
+
+    .instrument-settings-fields,
+    .instrument-staff-fields {
+      display: grid;
+      gap: 0.9rem;
+    }
+
+    .instrument-settings-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .instrument-settings-field {
+      display: grid;
+      gap: 0.4rem;
+      min-width: 0;
+    }
+
+    .instrument-settings-field--wide {
+      grid-column: 1 / -1;
+    }
+
+    .instrument-settings-body label,
+    .instrument-settings-body legend {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .instrument-settings-body :is(input, select) {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 2.5rem;
+      padding: 0.45rem 0.6rem;
+      color: inherit;
+      background: var(--input, #fff);
+      border: 1px solid var(--border, #aaa);
+      border-radius: 0.35rem;
+      font: inherit;
+    }
+
+    .instrument-staff-list {
+      display: grid;
+      gap: 0.8rem;
+    }
+
+    .instrument-staff {
+      min-width: 0;
+      margin: 0;
+      padding: 0.9rem;
+      border: 1px solid var(--border, #d6d6d6);
+      border-radius: 0.5rem;
+    }
+
+    .instrument-staff legend {
+      padding: 0 0.35rem;
+    }
+
+    .instrument-staff-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .instrument-settings-check {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      align-self: end;
+      min-height: 2.4rem;
+    }
+
+    .instrument-settings-check input {
+      width: auto;
+      min-height: auto;
+    }
+
+    .instrument-settings-status {
+      min-height: 1.4rem;
+      margin: 0;
+      color: var(--danger, #a4262c);
+      font-size: 0.9rem;
+    }
+
+    .instrument-settings-footer {
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid var(--border, #d6d6d6);
+    }
+
+    .instrument-settings-actions {
+      display: flex;
+      gap: 0.6rem;
+    }
+
+    .instrument-settings-delete {
+      color: var(--danger, #a4262c) !important;
+      border-color: currentColor !important;
+    }
+
+    @media (max-width: 34rem) {
+      .instrument-settings-fields,
+      .instrument-staff-fields {
+        grid-template-columns: 1fr;
+      }
+
+      .instrument-settings-footer {
+        flex-wrap: wrap;
+      }
+
+      .instrument-settings-delete {
+        margin-right: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="text-dialog-backdrop" id="dialog-backdrop">
+    <section class="instrument-settings-dialog _content_1m2em_39" role="dialog"
+      aria-modal="true" aria-labelledby="dialog-title">
+      <header class="instrument-settings-header _header_1m2em_75">
+        <h1 id="dialog-title" class="_headerTitle_1m2em_178">Configurer l’instrument</h1>
+        <button class="_button_4hx0m_4 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
+          type="button" aria-label="Fermer" data-action="cancel">×</button>
+      </header>
+      <form id="instrument-settings-form">
+        <div class="instrument-settings-body">
+          <div class="instrument-settings-fields">
+            <div class="instrument-settings-field instrument-settings-field--wide">
+              <label for="instrument-name">Nom de l’instrument (part-name)</label>
+              <input id="instrument-name" name="name" required>
+            </div>
+            <div class="instrument-settings-field">
+              <label for="instrument-abbreviation">Abréviation (part-abbreviation)</label>
+              <input id="instrument-abbreviation" name="abbreviation">
+            </div>
+            <div class="instrument-settings-field">
+              <label for="instrument-sound">Son (instrument-name)</label>
+              <input id="instrument-sound" name="sound" required>
+            </div>
+          </div>
+          <div class="instrument-staff-list" id="staff-settings"></div>
+          <p class="instrument-settings-status" id="form-status" role="status" aria-live="polite"></p>
+        </div>
+        <footer class="instrument-settings-footer">
+          <button class="_button_4hx0m_4 _defaultVariant_4hx0m_156 instrument-settings-delete"
+            type="button" data-action="delete">Supprimer l’instrument</button>
+          <div class="instrument-settings-actions">
+            <button class="_button_4hx0m_4 _defaultVariant_4hx0m_156" type="button"
+              data-action="cancel">Annuler</button>
+            <button class="_button_4hx0m_4 _primary_4hx0m_227" type="submit">Enregistrer</button>
+          </div>
+        </footer>
+      </form>
+    </section>
+  </div>
+  <template id="staff-template">
+    <fieldset class="instrument-staff">
+      <legend></legend>
+      <div class="instrument-staff-fields">
+        <div class="instrument-settings-field">
+          <label>Clé — signe
+            <select data-field="sign">
+              <option value="G">Sol (G)</option>
+              <option value="F">Fa (F)</option>
+              <option value="C">Ut (C)</option>
+              <option value="percussion">Percussion</option>
+              <option value="TAB">Tablature</option>
+              <option value="jianpu">Jianpu</option>
+              <option value="none">Aucune</option>
+            </select>
+          </label>
+        </div>
+        <div class="instrument-settings-field">
+          <label>Ligne
+            <input data-field="line" type="number" min="1" max="5" step="1">
+          </label>
+        </div>
+        <div class="instrument-settings-field">
+          <label>Octave de la clé
+            <input data-field="clefOctaveChange" type="number" min="-2" max="2" step="1">
+          </label>
+        </div>
+        <div class="instrument-settings-field">
+          <label>Transposition diatonique
+            <input data-field="diatonic" type="number" step="1">
+          </label>
+        </div>
+        <div class="instrument-settings-field">
+          <label>Transposition chromatique (demi-tons)
+            <input data-field="chromatic" type="number" step="any">
+          </label>
+        </div>
+        <div class="instrument-settings-field">
+          <label>Changement d’octave
+            <input data-field="octaveChange" type="number" min="-4" max="4" step="1">
+          </label>
+        </div>
+        <label class="instrument-settings-check">
+          <input data-field="double" type="checkbox">
+          Transposition doublée
+        </label>
+      </div>
+    </fieldset>
+  </template>
+  <script>
+    (() => {
+      const form = document.getElementById("instrument-settings-form");
+      const staffList = document.getElementById("staff-settings");
+      const staffTemplate = document.getElementById("staff-template");
+      const status = document.getElementById("form-status");
+      const saveButton = form.querySelector('button[type="submit"]');
+      const deleteButton = document.querySelector('[data-action="delete"]');
+      let activeInstrumentName = null;
+
+      function cancelDialog() {
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "instrument-settings-close"
+        }, "*");
+      }
+
+      function updateClefLine(fieldset) {
+        const sign = fieldset.querySelector('[data-field="sign"]').value;
+        const line = fieldset.querySelector('[data-field="line"]');
+        line.required = ["G", "F", "C"].includes(sign);
+      }
+
+      function displayConfiguration(configuration) {
+        activeInstrumentName = null;
+        form.reset();
+        staffList.replaceChildren();
+        saveButton.disabled = true;
+        deleteButton.disabled = true;
+        status.textContent = "";
+        if (!configuration || typeof configuration.name !== "string" ||
+            typeof configuration.abbreviation !== "string" ||
+            typeof configuration.sound !== "string" ||
+            !Array.isArray(configuration.staves) || !configuration.staves.length) {
+          status.textContent = "Les réglages de l’instrument n’ont pas pu être chargés.";
+          return;
+        }
+        activeInstrumentName = configuration.name;
+        document.getElementById("instrument-name").value = configuration.name;
+        document.getElementById("instrument-abbreviation").value = configuration.abbreviation;
+        document.getElementById("instrument-sound").value = configuration.sound;
+
+        configuration.staves.forEach(staff => {
+          const fieldset = staffTemplate.content.firstElementChild.cloneNode(true);
+          fieldset.dataset.partId = staff.partId;
+          fieldset.dataset.staffNumber = staff.staffNumber;
+          fieldset.querySelector("legend").textContent = staff.label;
+          fieldset.querySelector('[data-field="sign"]').value = staff.clef.sign;
+          fieldset.querySelector('[data-field="line"]').value = staff.clef.line;
+          fieldset.querySelector('[data-field="clefOctaveChange"]').value = staff.clef.octaveChange;
+          fieldset.querySelector('[data-field="diatonic"]').value = staff.transpose.diatonic;
+          fieldset.querySelector('[data-field="chromatic"]').value = staff.transpose.chromatic;
+          fieldset.querySelector('[data-field="octaveChange"]').value = staff.transpose.octaveChange;
+          fieldset.querySelector('[data-field="double"]').checked = staff.transpose.double;
+          fieldset.querySelector('[data-field="sign"]').addEventListener("change", () =>
+            updateClefLine(fieldset)
+          );
+          updateClefLine(fieldset);
+          staffList.append(fieldset);
+        });
+        status.textContent = "";
+        saveButton.disabled = false;
+        deleteButton.disabled = false;
+        document.getElementById("instrument-name").focus();
+      }
+
+      function deleteInstrument() {
+        if (!activeInstrumentName || !window.confirm(
+          `Supprimer « ${activeInstrumentName} » et toutes ses parties de la partition ?`
+        )) return;
+        deleteButton.disabled = true;
+        saveButton.disabled = true;
+        status.textContent = "";
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "instrument-settings-delete",
+          instrumentName: activeInstrumentName
+        }, "*");
+      }
+
+      document.querySelectorAll("[data-action='cancel']").forEach(button => {
+        button.addEventListener("click", cancelDialog);
+      });
+      deleteButton.addEventListener("click", deleteInstrument);
+      const dialogBackdrop = document.getElementById("dialog-backdrop");
+      dialogBackdrop.addEventListener("click", event => {
+        if (event.target === dialogBackdrop) cancelDialog();
+      });
+      window.addEventListener("keydown", event => {
+        if (event.key === "Escape") cancelDialog();
+      });
+      window.addEventListener("message", event => {
+        if (event.source !== window.parent || event.data?.channel !== "viritura-instrument-settings") return;
+        if (event.data.type === "dialog-open") {
+          displayConfiguration(event.data.configuration);
+        } else if (event.data.type === "dialog-error") {
+          status.textContent = event.data.message || "Impossible d’enregistrer les réglages.";
+          saveButton.disabled = false;
+          deleteButton.disabled = false;
+        }
+      });
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!activeInstrumentName) return;
+        const staves = Array.from(staffList.querySelectorAll("fieldset")).map(fieldset => {
+          const value = name => fieldset.querySelector(`[data-field="${name}"]`).value;
+          const optionalInteger = name => value(name) === "" ? null : Number(value(name));
+          return {
+            partId: fieldset.dataset.partId,
+            staffNumber: fieldset.dataset.staffNumber,
+            clef: {
+              sign: value("sign"),
+              line: value("line"),
+              octaveChange: optionalInteger("clefOctaveChange")
+            },
+            transpose: {
+              diatonic: Number(value("diatonic") || 0),
+              chromatic: Number(value("chromatic") || 0),
+              octaveChange: Number(value("octaveChange") || 0),
+              double: fieldset.querySelector('[data-field="double"]').checked
+            }
+          };
+        });
+        saveButton.disabled = true;
+        status.textContent = "";
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "instrument-settings-save",
+          instrumentName: activeInstrumentName,
+          settings: {
+            name: document.getElementById("instrument-name").value,
+            abbreviation: document.getElementById("instrument-abbreviation").value,
+            sound: document.getElementById("instrument-sound").value,
+            staves
+          }
+        }, "*");
+      });
+    })();
+  </script>
+</body>
+</html>
