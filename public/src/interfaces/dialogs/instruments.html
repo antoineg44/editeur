@@ -1,6 +1,259 @@
+<!doctype html>
 <!-- Viritura / instruments - MIT, Viritura contributors (2026) -->
+<html lang="en" data-theme="light" class="overlay-document">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="../../assets/notation.css">
+<link rel="stylesheet" href="../../assets/interface.css">
+<link rel="stylesheet" href="../../assets/navigation.css">
+<style>
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.instrument-added-label {
+  color: var(--text-muted);
+  font-size: var(--type-eyebrow-size);
+}
+</style>
+</head>
+<body>
 <div data-state="open" class="_overlay_1m2em_17" data-dialog-overlay="true" style="pointer-events: auto;">
 </div>
+<script src="../../assets/button-action-list.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const searchInput = document.querySelector('input[aria-label="Search instruments…"]');
+  const listContainer = document.querySelector("[data-instrument-list]");
+  const addButton = document.querySelector('button[data-ui="Add instrument"]');
+  const categoryGroups = Array.from(listContainer.querySelectorAll("._container_eh69h_1"));
+  const instrumentRows = Array.from(listContainer.querySelectorAll("button._row_67odc_3"));
+  const noResults = document.createElement("p");
+  let selectedRow = null;
+  let existingInstruments = new Set();
+
+  noResults.textContent = "No instruments match your search.";
+  noResults.setAttribute("role", "status");
+  noResults.hidden = true;
+  listContainer.append(noResults);
+
+  function normalize(value) {
+    return value.trim().toLocaleLowerCase();
+  }
+
+  function staff(sign, line, diatonic = 0, chromatic = 0, octaveChange = 0) {
+    return {
+      clef: { sign, line, octaveChange: 0 },
+      transpose: { diatonic, chromatic, octaveChange, double: false }
+    };
+  }
+
+  function instrumentDefaults(abbreviation, ...staves) {
+    return { abbreviation, staffCount: staves.length, staves };
+  }
+
+  const defaultConfigurations = {
+    "Piccolo": instrumentDefaults("Picc.", staff("G", 2, 0, 0, 1)),
+    "Recorder": instrumentDefaults("Rec.", staff("G", 2)),
+    "Flute": instrumentDefaults("Fl.", staff("G", 2)),
+    "Alto Flute": instrumentDefaults("A. Fl.", staff("G", 2, -3, -5)),
+    "Oboe": instrumentDefaults("Ob.", staff("G", 2)),
+    "English Horn": instrumentDefaults("E. Hn.", staff("G", 2, -4, -7)),
+    "Piccolo Clarinet": instrumentDefaults("Picc. Cl.", staff("G", 2, 1, 2)),
+    "Clarinet": instrumentDefaults("Cl.", staff("G", 2, -1, -2)),
+    "Bass Clarinet": instrumentDefaults("B. Cl.", staff("G", 2, -1, -2, -1)),
+    "Bassoon": instrumentDefaults("Bsn.", staff("F", 4)),
+    "Contrabassoon": instrumentDefaults("Cbsn.", staff("F", 4, 0, 0, -1)),
+    "Soprano Saxophone": instrumentDefaults("S. Sax.", staff("G", 2, -1, -2)),
+    "Alto Saxophone": instrumentDefaults("A. Sax.", staff("G", 2, -5, -9)),
+    "Tenor Saxophone": instrumentDefaults("T. Sax.", staff("G", 2, -1, -2, -1)),
+    "Baritone Saxophone": instrumentDefaults("Bar. Sax.", staff("G", 2, -5, -9, -1)),
+    "Horn": instrumentDefaults("Hn.", staff("G", 2, -4, -7)),
+    "Trumpet": instrumentDefaults("Tpt.", staff("G", 2, -1, -2)),
+    "Cornet": instrumentDefaults("Crnt.", staff("G", 2, -1, -2)),
+    "Flugelhorn": instrumentDefaults("Flghn.", staff("G", 2, -1, -2)),
+    "Trombone": instrumentDefaults("Tbn.", staff("F", 4)),
+    "Bass Trombone": instrumentDefaults("B. Tbn.", staff("F", 4)),
+    "Euphonium": instrumentDefaults("Euph.", staff("F", 4)),
+    "Tuba": instrumentDefaults("Tba.", staff("F", 4)),
+    "Drum Kit": instrumentDefaults("Dr. Kit", staff("percussion", null)),
+    "Orchestral Percussion": instrumentDefaults("Orch. Perc.", staff("percussion", null)),
+    "Timpani": instrumentDefaults("Timp.", staff("F", 4)),
+    "Snare Drum": instrumentDefaults("Sn. Dr.", staff("percussion", null)),
+    "Bass Drum": instrumentDefaults("B. Dr.", staff("percussion", null)),
+    "Cymbals": instrumentDefaults("Cym.", staff("percussion", null)),
+    "Triangle": instrumentDefaults("Tri.", staff("percussion", null)),
+    "Tambourine": instrumentDefaults("Tamb.", staff("percussion", null)),
+    "Glockenspiel": instrumentDefaults("Glock.", staff("G", 2, 0, 0, 2)),
+    "Xylophone": instrumentDefaults("Xyl.", staff("G", 2, 0, 0, 1)),
+    "Vibraphone": instrumentDefaults("Vib.", staff("G", 2)),
+    "Marimba": instrumentDefaults("Mba.", staff("G", 2)),
+    "Tubular Bells": instrumentDefaults("Tub. Bells", staff("G", 2)),
+    "Piano": instrumentDefaults("Pno.", staff("G", 2), staff("F", 4)),
+    "Harpsichord": instrumentDefaults("Hch.", staff("G", 2), staff("F", 4)),
+    "Celesta": instrumentDefaults("Cel.", staff("G", 2), staff("F", 4)),
+    "Organ": instrumentDefaults("Org.", staff("G", 2), staff("F", 4)),
+    "Accordion": instrumentDefaults("Acc.", staff("G", 2), staff("F", 4)),
+    "Soprano": instrumentDefaults("S.", staff("G", 2)),
+    "Mezzo-Soprano": instrumentDefaults("M.S.", staff("G", 2)),
+    "Alto": instrumentDefaults("A.", staff("G", 2)),
+    "Tenor": instrumentDefaults("T.", staff("G", 2, 0, 0, -1)),
+    "Baritone": instrumentDefaults("Bar.", staff("F", 4)),
+    "Bass": instrumentDefaults("B.", staff("F", 4)),
+    "Harp": instrumentDefaults("Hp.", staff("G", 2), staff("F", 4)),
+    "Guitar": instrumentDefaults("Gtr.", staff("G", 2, 0, 0, -1)),
+    "Electric Guitar": instrumentDefaults("E. Gtr.", staff("G", 2, 0, 0, -1)),
+    "Bass Guitar": instrumentDefaults("B. Gtr.", staff("F", 4, 0, 0, -1)),
+    "Ukulele": instrumentDefaults("Uk.", staff("G", 2)),
+    "Mandolin": instrumentDefaults("Mdn.", staff("G", 2)),
+    "Violin": instrumentDefaults("Vln.", staff("G", 2)),
+    "Viola": instrumentDefaults("Vla.", staff("C", 3)),
+    "Cello": instrumentDefaults("Vc.", staff("F", 4)),
+    "Double Bass": instrumentDefaults("Db.", staff("F", 4, 0, 0, -1))
+  };
+
+  const unconfiguredInstruments = instrumentRows
+    .map(row => row.dataset.ui)
+    .filter(name => !defaultConfigurations[name]);
+  if (unconfiguredInstruments.length) {
+    throw new Error(`Missing default settings for: ${unconfiguredInstruments.join(", ")}.`);
+  }
+
+  function updateCatalog() {
+    const query = normalize(searchInput.value);
+    let visibleCount = 0;
+
+    categoryGroups.forEach(group => {
+      const trigger = group.querySelector("._trigger_eh69h_12");
+      const categoryName = trigger.dataset.ui;
+      const categoryMatches = normalize(categoryName).includes(query);
+      const rows = Array.from(group.querySelectorAll("button._row_67odc_3"));
+      let categoryCount = 0;
+
+      rows.forEach(row => {
+        const name = row.dataset.ui;
+        const visible = !query || categoryMatches || normalize(name).includes(query);
+        row.hidden = !visible;
+        if (visible) categoryCount++;
+      });
+
+      group.hidden = categoryCount === 0;
+      group.querySelector("._actions_eh69h_118 span").textContent = String(categoryCount);
+      visibleCount += categoryCount;
+    });
+
+    noResults.hidden = visibleCount > 0;
+  }
+
+  function updateExistingInstruments(names) {
+    existingInstruments = new Set(names.map(normalize));
+    instrumentRows.forEach(row => {
+      const alreadyAdded = existingInstruments.has(normalize(row.dataset.ui));
+      row.disabled = alreadyAdded;
+      row.setAttribute("aria-pressed", "false");
+      row.classList.remove("_selected_67odc_34");
+      const trailing = row.querySelector("._trailing_67odc_72");
+      if (alreadyAdded) {
+        trailing.textContent = "Added";
+        trailing.classList.add("instrument-added-label");
+        row.setAttribute("aria-label", `${row.dataset.ui}, already added`);
+      } else {
+        row.removeAttribute("aria-label");
+      }
+    });
+    selectedRow = null;
+    addButton.disabled = true;
+    updateCatalog();
+  }
+
+  function closeDialog() {
+    window.parent.postMessage({
+      channel: "viritura-index-new",
+      type: "instruments-dialog-close"
+    }, "*");
+  }
+
+  function selectInstrument(row) {
+    if (row.disabled) return;
+    selectedRow?.classList.remove("_selected_67odc_34");
+    selectedRow?.setAttribute("aria-pressed", "false");
+    selectedRow = row;
+    selectedRow.classList.add("_selected_67odc_34");
+    selectedRow.setAttribute("aria-pressed", "true");
+    addButton.disabled = false;
+  }
+
+  function toggleCategory(trigger) {
+    const group = trigger.closest("._container_eh69h_1");
+    const content = group.querySelector("._content_eh69h_68");
+    const expanded = trigger.getAttribute("aria-expanded") !== "true";
+    trigger.setAttribute("aria-expanded", String(expanded));
+    trigger.dataset.state = expanded ? "open" : "closed";
+    content.dataset.state = expanded ? "open" : "closed";
+    content.hidden = !expanded;
+    const chevron = trigger.querySelector("._chevron_eh69h_33");
+    chevron?.classList.toggle("_chevronOpen_eh69h_41", expanded);
+  }
+
+  function addSelectedInstrument() {
+    if (!selectedRow || selectedRow.disabled) return;
+    const name = selectedRow.dataset.ui;
+    window.parent.postMessage({
+      channel: "viritura-index-new",
+      type: "instrument-selected",
+      name,
+      defaults: {
+        ...defaultConfigurations[name],
+        sound: name
+      }
+    }, "*");
+  }
+
+  window.ButtonActionList.add(document, "click", "Instrument dialog actions", event => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest("button[data-ui]");
+    if (!button) return;
+
+    if (button.dataset.ui === "Close" || button.dataset.ui === "Cancel") {
+      closeDialog();
+    } else if (button === addButton) {
+      addSelectedInstrument();
+    } else if (button.matches("._trigger_eh69h_12")) {
+      toggleCategory(button);
+    } else if (button.matches("._row_67odc_3")) {
+      selectInstrument(button);
+    }
+  });
+
+  searchInput.addEventListener("input", updateCatalog);
+  document.querySelector('[data-dialog-overlay="true"]').addEventListener("click", closeDialog);
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeDialog();
+  });
+  window.addEventListener("message", event => {
+    const message = event.data;
+    if (event.source !== window.parent || !message ||
+        message.channel !== "viritura-instruments" || message.type !== "dialog-open" ||
+        !Array.isArray(message.existingInstruments) ||
+        !message.existingInstruments.every(name => typeof name === "string")) return;
+    searchInput.value = "";
+    updateExistingInstruments(message.existingInstruments);
+    searchInput.focus();
+  });
+
+  updateExistingInstruments([]);
+  searchInput.focus();
+});
+</script>
 <div role="dialog" id="radix-_r_1na_" data-state="open" class="_contentWide_1m2em_57 _content_1m2em_39" data-dialog-content="true" tabindex="-1" aria-labelledby="radix-_r_1nb_" style="pointer-events: auto;">
 <div class="_header_1m2em_75">
 <h2 id="radix-_r_1nb_" class="_headerTitle_1m2em_178">
@@ -16,7 +269,7 @@ Add instrument
 <div style="display: flex; align-items: center; gap: 4px; padding: 4px 6px;">
 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" style="color: var(--text-muted); flex-shrink: 0;"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input class="_input_1x3o9_42" aria-label="Search instruments…" placeholder="Search instruments…" type="text" value="" style="flex: 1 1 0%; font-size: 0.78rem; padding: 4px 8px; border: 1px solid rgba(20, 20, 28, 0.1); border-radius: 6px; outline: none; background: rgba(255, 255, 255, 0.55); box-shadow: rgba(20, 20, 28, 0.05) 0px 1px 2px inset; color: var(--text); min-width: 0px;">
 </div>
-<div style="flex: 1 1 0%; overflow-y: auto; max-height: 420px;">
+<div data-instrument-list style="flex: 1 1 0%; overflow-y: auto; max-height: 420px;">
 <div data-state="open" class="_container_eh69h_1 ">
 <div class="_header_eh69h_7">
 <button type="button" class="_trigger_eh69h_12" aria-expanded="true" data-state="open" aria-controls="radix-_r_1nj_" data-ui="Woodwinds">
@@ -285,3 +538,5 @@ Add instrument
 </button>
 </div>
 </div>
+</body>
+</html>
