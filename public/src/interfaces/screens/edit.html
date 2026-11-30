@@ -58,30 +58,95 @@
       background: var(--canvas-bg, #e0e2ea);
     }
 
-    .text-editor__input {
-      box-sizing: border-box;
-      width: 100%;
+    .text-editor__code {
+      --xml-tag: #116329;
+      --xml-attr: #953800;
+      --xml-value: #0a3069;
+      --xml-punct: #6e7781;
+      --xml-comment: #6e7781;
+      --xml-decl: #8250df;
+      --xml-entity: #cf222e;
+      position: relative;
+      flex: 1 1 0%;
+      min-width: 0;
       min-height: 0;
-      padding: 24px;
-      resize: none;
       border: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
       border-radius: var(--radius-md, 6px);
-      outline: none;
       background: var(--surface);
-      color: var(--text);
-      font: inherit;
-      font-size: var(--type-body-size, 13px);
-      line-height: 1.65;
+      overflow: hidden;
     }
 
-    .text-editor__input:focus {
+    [data-theme=dark] .text-editor__code {
+      --xml-tag: #7ee787;
+      --xml-attr: #ffa657;
+      --xml-value: #a5d6ff;
+      --xml-punct: #8b949e;
+      --xml-comment: #8b949e;
+      --xml-decl: #d2a8ff;
+      --xml-entity: #ff7b72;
+    }
+
+    .text-editor__code:focus-within {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .text-editor__highlight,
+    .text-editor__input {
+      position: absolute;
+      inset: 0;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 24px;
+      border: 0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      font-size: var(--type-body-size, 13px);
+      line-height: 1.65;
+      tab-size: 2;
+      white-space: pre;
+      overflow-wrap: normal;
+      letter-spacing: normal;
+    }
+
+    .text-editor__highlight {
+      overflow: hidden;
+      /* Extra room so the overlay can scroll as far as the textarea, whose scrollbars shrink its viewport. */
+      padding-right: 48px;
+      padding-bottom: 48px;
+      pointer-events: none;
+      color: var(--text);
+    }
+
+    .text-editor__input {
+      overflow: auto;
+      resize: none;
+      outline: none;
+      background: transparent;
+      color: transparent;
+      caret-color: var(--text);
+    }
+
+    .text-editor__input::selection {
+      background: color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+
+    .text-editor__input::-webkit-scrollbar-corner {
+      background: transparent;
     }
 
     .text-editor__input::placeholder {
       color: var(--text-muted);
     }
+
+    .xml-tag { color: var(--xml-tag); }
+    .xml-attr { color: var(--xml-attr); }
+    .xml-value { color: var(--xml-value); }
+    .xml-punct { color: var(--xml-punct); }
+    .xml-comment { color: var(--xml-comment); font-style: italic; }
+    .xml-decl { color: var(--xml-decl); }
+    .xml-entity { color: var(--xml-entity); }
   </style>
 </head>
 
@@ -103,13 +168,82 @@
       <p class="text-editor__hint" aria-live="polite">Texte brut</p>
     </header>
     <section class="text-editor__content" aria-label="Zone d’édition">
-      <textarea class="text-editor__input" aria-label="Contenu du document"
-        placeholder="Commencez à écrire…" spellcheck="true"></textarea>
+      <div class="text-editor__code">
+        <pre class="text-editor__highlight" aria-hidden="true"></pre>
+        <textarea class="text-editor__input" aria-label="Contenu du document"
+          placeholder="Commencez à écrire…" spellcheck="false" wrap="off"></textarea>
+      </div>
     </section>
   </main>
   <script>
     const input = document.querySelector(".text-editor__input");
+    const highlight = document.querySelector(".text-editor__highlight");
     let editorChangeTimer = null;
+    let highlightFrame = 0;
+
+    const escapeHtml = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const span = (cls, text) => `<span class="${cls}">${escapeHtml(text)}</span>`;
+    const highlightText = text => escapeHtml(text)
+      .replace(/&amp;(#x?[0-9a-fA-F]+|\w+);/g, '<span class="xml-entity">&amp;$1;</span>');
+
+    function highlightTag(tag) {
+      const match = /^(<\?|<!|<\/?)([^\s/>?]*)([\s\S]*?)(\/?>|\?>)?$/.exec(tag);
+      if (!match) return escapeHtml(tag);
+      const [, open, name, rest, close = ""] = match;
+      const isDecl = open === "<?" || open === "<!";
+      let out = span("xml-punct", open) + span(isDecl ? "xml-decl" : "xml-tag", name);
+      const attrPattern = /([^\s=]+)(\s*=\s*)?("[^"]*"?|'[^']*'?)?|(\s+)/g;
+      let attrMatch;
+      while ((attrMatch = attrPattern.exec(rest))) {
+        if (attrMatch[4]) { out += attrMatch[4]; continue; }
+        out += span("xml-attr", attrMatch[1]);
+        if (attrMatch[2]) out += span("xml-punct", attrMatch[2]);
+        if (attrMatch[3]) out += `<span class="xml-value">${highlightText(attrMatch[3])}</span>`;
+      }
+      return out + span("xml-punct", close);
+    }
+
+    function highlightXml(source) {
+      const tokenPattern = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[^>]*>?/g;
+      let out = "";
+      let last = 0;
+      let match;
+      while ((match = tokenPattern.exec(source))) {
+        out += highlightText(source.slice(last, match.index));
+        const token = match[0];
+        if (token.startsWith("<!--") || token.startsWith("<![CDATA[")) out += span("xml-comment", token);
+        else out += highlightTag(token);
+        last = match.index + token.length;
+      }
+      // Trailing newline keeps the overlay height in sync with the textarea.
+      return out + highlightText(source.slice(last)) + "\n";
+    }
+
+    function syncScroll() {
+      highlight.scrollTop = input.scrollTop;
+      highlight.scrollLeft = input.scrollLeft;
+    }
+
+    function renderHighlight() {
+      highlightFrame = 0;
+      highlight.innerHTML = highlightXml(input.value);
+      syncScroll();
+    }
+
+    function scheduleHighlight() {
+      if (!highlightFrame) highlightFrame = window.requestAnimationFrame(renderHighlight);
+    }
+
+    input.addEventListener("scroll", syncScroll);
+    input.addEventListener("input", scheduleHighlight);
+
+    input.addEventListener("input", () => {
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "musicxml-draft-changed",
+        content: input.value
+      }, "*");
+    });
 
     document.querySelector(".text-editor__refresh").addEventListener("click", () => {
       window.parent.postMessage({
@@ -144,6 +278,7 @@
 
       window.clearTimeout(editorChangeTimer);
       input.value = message.content;
+      renderHighlight();
       document.querySelector(".text-editor__hint").textContent = `Fichier : ${message.name}`;
       document.title = `Edit — ${message.name}`;
       if (message.type === "load-musicxml") input.focus();
