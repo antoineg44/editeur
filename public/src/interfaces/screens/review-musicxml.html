@@ -1,0 +1,678 @@
+<!doctype html>
+<!-- Viritura / review:MusicXML - MIT, Viritura contributors (2026) -->
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="../../assets/notation.css">
+  <link rel="stylesheet" href="../../assets/interface.css">
+  <link rel="stylesheet" href="../../assets/navigation.css">
+  <script src="../../assets/button-action-list.js"></script>
+  <script defer src="../../assets/local-frame.js"></script>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    .review {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    .review-tabs {
+      flex: 0 0 auto;
+    }
+
+    .review-content {
+      display: flex;
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: auto;
+      padding: 12px;
+      background: var(--canvas-bg, #e0e2ea);
+    }
+
+    .review-diff {
+      --xml-tag: #116329;
+      --xml-attr: #953800;
+      --xml-value: #0a3069;
+      --xml-punct: #6e7781;
+      --xml-comment: #6e7781;
+      --xml-decl: #8250df;
+      --xml-entity: #cf222e;
+      display: flex;
+      flex: 1 1 0%;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
+      border-radius: var(--radius-md, 6px);
+      background: var(--surface);
+      font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    }
+
+    [data-theme=dark] .review-diff {
+      --xml-tag: #7ee787;
+      --xml-attr: #ffa657;
+      --xml-value: #a5d6ff;
+      --xml-punct: #8b949e;
+      --xml-comment: #8b949e;
+      --xml-decl: #d2a8ff;
+      --xml-entity: #ff7b72;
+    }
+
+    .review-diff-head,
+    .review-diff-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      min-width: 560px;
+    }
+
+    .review-diff-head {
+      flex: 0 0 auto;
+      border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
+      background: var(--surface);
+      font: var(--type-small-size, 11px)/1.4 system-ui, sans-serif;
+      font-weight: var(--type-heading-weight, 600);
+    }
+
+    .review-diff-toolbar {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
+      font: var(--type-small-size, 11px)/1.4 system-ui, sans-serif;
+    }
+
+    .review-change-count {
+      min-width: 5ch;
+      color: var(--text-muted);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .review-diff-head > div {
+      padding: 10px 12px;
+    }
+
+    .review-version-badge,
+    .review-diff-cell::before {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border: 1px solid;
+      border-radius: 999px;
+      font: 600 0.62rem/1.2 system-ui, sans-serif;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .review-version-badge--before,
+    .review-diff-cell[data-side="original"]::before {
+      border-color: rgba(198, 40, 40, 0.25);
+      color: rgb(198, 40, 40);
+      background: rgba(198, 40, 40, 0.1);
+    }
+
+    .review-version-badge--after,
+    .review-diff-cell[data-side="current"]::before {
+      border-color: rgba(46, 125, 50, 0.25);
+      color: rgb(46, 125, 50);
+      background: rgba(46, 125, 50, 0.1);
+    }
+
+    .review-diff-head > div + div,
+    .review-diff-cell + .review-diff-cell {
+      border-left: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
+    }
+
+    .review-diff-scroll {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: auto;
+      color: var(--text);
+      tab-size: 2;
+      white-space: pre;
+    }
+
+    .review-diff-cell {
+      display: flex;
+      min-width: 0;
+      min-height: 1.6em;
+      padding: 0 12px;
+    }
+
+    .review-line-number {
+      flex: 0 0 3.5em;
+      padding-right: 1em;
+      color: var(--text-muted);
+      text-align: right;
+      user-select: none;
+    }
+
+    .review-line-text {
+      display: block;
+      min-width: 0;
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .review-diff-cell--removed {
+      background: color-mix(in srgb, #cf222e 12%, transparent);
+    }
+
+    .review-diff-cell--added {
+      background: color-mix(in srgb, #2da44e 13%, transparent);
+    }
+
+    .review-diff-row--active .review-diff-cell {
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
+    }
+
+    .review-diff-cell--removed .review-line-number {
+      color: #cf222e;
+    }
+
+    .review-diff-cell--added .review-line-number {
+      color: #1a7f37;
+    }
+
+    [data-theme=dark] .review-diff-cell--removed .review-line-number {
+      color: #ff7b72;
+    }
+
+    [data-theme=dark] .review-diff-cell--added .review-line-number {
+      color: #7ee787;
+    }
+
+    .xml-tag { color: var(--xml-tag); }
+    .xml-attr { color: var(--xml-attr); }
+    .xml-value { color: var(--xml-value); }
+    .xml-punct { color: var(--xml-punct); }
+    .xml-comment { color: var(--xml-comment); font-style: italic; }
+    .xml-decl { color: var(--xml-decl); }
+    .xml-entity { color: var(--xml-entity); }
+
+    .review-diff-empty {
+      margin: auto;
+      padding: 24px;
+      color: var(--text-muted);
+      font: var(--type-small-size, 11px)/1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+
+    .review-diff-summary {
+      flex: 0 0 auto;
+      padding: 7px 12px;
+      border-top: 1px solid color-mix(in srgb, var(--text-muted) 20%, transparent);
+      color: var(--text-muted);
+      font: var(--type-small-size, 11px)/1.4 system-ui, sans-serif;
+    }
+
+    @media (max-width: 640px) {
+      .review-diff-head,
+      .review-diff-row {
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
+      }
+
+      .review-diff-head > div + div {
+        border-top: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
+        border-left: 0;
+      }
+
+      .review-diff-cell + .review-diff-cell {
+        border-left: 0;
+      }
+
+      .review-diff-cell--removed {
+        border-left: 2px solid #cf222e;
+      }
+
+      .review-diff-cell--added {
+        border-left: 2px solid #1a7f37;
+      }
+
+      .review-diff-cell:empty {
+        display: none;
+      }
+
+      .review-diff-cell::before {
+        flex: 0 0 auto;
+        margin-right: 8px;
+      }
+
+      .review-diff-cell[data-side="original"]::before {
+        content: "BEFORE";
+      }
+
+      .review-diff-cell[data-side="current"]::before {
+        content: "AFTER";
+      }
+
+    }
+
+    .review-diff[hidden],
+    .review-diff-empty[hidden] {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="review">
+    <div class="_tabBar_qi46t_7 _panelTabBar_qi46t_16 review-tabs" role="tablist"
+      aria-label="Review views">
+      <button type="button" class="_tabButton_qi46t_27" aria-selected="false" role="tab" data-ui="Partition">
+        <span class="_tabIcon_qi46t_119"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" class="lucide lucide-music" aria-hidden="true">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg></span><span class="_tabLabel_qi46t_125">Partition</span>
+      </button>
+      <button type="button" class="_tabButton_qi46t_27" aria-selected="true" role="tab" data-ui="MusicXML">
+        <span class="_tabIcon_qi46t_119"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" class="lucide lucide-file-code-corner lucide-file-code-2" aria-hidden="true">
+            <path
+              d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35">
+            </path>
+            <path d="M14 2v5a1 1 0 0 0 1 1h5"></path>
+            <path d="m5 16-3 3 3 3"></path>
+            <path d="m9 22 3-3-3-3"></path>
+          </svg></span><span class="_tabLabel_qi46t_125">MusicXML</span>
+      </button>
+    </div>
+    <section class="review-content" role="tabpanel" aria-label="MusicXML">
+      <div class="review-diff" role="table" aria-label="MusicXML differences" hidden>
+        <div class="review-diff-toolbar">
+          <button type="button" class="_button_4hx0m_4 _ghost_4hx0m_186 _iconShape_4hx0m_112"
+            data-review-change="previous" aria-label="Modification précédente" title="Modification précédente"
+            disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <path d="m18 15-6-6-6 6"></path>
+            </svg>
+          </button>
+          <span class="review-change-count" aria-live="polite">0 / 0</span>
+          <button type="button" class="_button_4hx0m_4 _ghost_4hx0m_186 _iconShape_4hx0m_112"
+            data-review-change="next" aria-label="Modification suivante" title="Modification suivante"
+            disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true">
+              <path d="m6 9 6 6 6-6"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="review-diff-head" role="row">
+          <div role="columnheader">
+            <span class="review-version-badge review-version-badge--before">BEFORE</span>
+          </div>
+          <div role="columnheader">
+            <span class="review-version-badge review-version-badge--after">AFTER</span>
+          </div>
+        </div>
+        <div class="review-diff-scroll">
+          <div class="review-diff-rows"></div>
+        </div>
+        <div class="review-diff-summary" aria-live="polite"></div>
+      </div>
+      <p class="review-diff-empty">Aucun document MusicXML ouvert.</p>
+    </section>
+  </main>
+  <script>
+    const diffContainer = document.querySelector(".review-diff");
+    const diffRows = document.querySelector(".review-diff-rows");
+    const diffSummary = document.querySelector(".review-diff-summary");
+    const emptyState = document.querySelector(".review-diff-empty");
+    const changeCount = document.querySelector(".review-change-count");
+    const previousChangeButton = document.querySelector('[data-review-change="previous"]');
+    const nextChangeButton = document.querySelector('[data-review-change="next"]');
+    const changeGroups = [];
+    let activeChangeIndex = -1;
+
+    function updateChangeNavigation() {
+      const count = changeGroups.length;
+      changeCount.textContent = `${activeChangeIndex < 0 ? 0 : activeChangeIndex + 1} / ${count}`;
+      previousChangeButton.disabled = count === 0;
+      nextChangeButton.disabled = count === 0;
+    }
+
+    function navigateChange(direction) {
+      const count = changeGroups.length;
+      if (!count) return;
+
+      if (activeChangeIndex >= 0) {
+        for (const row of changeGroups[activeChangeIndex]) {
+          row.classList.remove("review-diff-row--active");
+          row.removeAttribute("aria-current");
+        }
+      }
+
+      activeChangeIndex = activeChangeIndex < 0
+        ? direction > 0 ? 0 : count - 1
+        : (activeChangeIndex + direction + count) % count;
+
+      const group = changeGroups[activeChangeIndex];
+      group.forEach((row, index) => {
+        row.classList.add("review-diff-row--active");
+        if (index === 0) row.setAttribute("aria-current", "location");
+      });
+
+      const scrollArea = document.querySelector(".review-diff-scroll");
+      const rowTop = group[0].getBoundingClientRect().top - scrollArea.getBoundingClientRect().top;
+      scrollArea.scrollTo({
+        top: scrollArea.scrollTop + rowTop - 8,
+        behavior: "smooth"
+      });
+      updateChangeNavigation();
+    }
+
+    function escapeHtml(text) {
+      return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function xmlSpan(className, text) {
+      return `<span class="${className}">${escapeHtml(text)}</span>`;
+    }
+
+    function highlightText(text) {
+      return escapeHtml(text)
+        .replace(/&amp;(#x?[0-9a-fA-F]+|\w+);/g, '<span class="xml-entity">&amp;$1;</span>');
+    }
+
+    function highlightTag(tag) {
+      const match = /^(<\?|<!|<\/?)([^\s/>?]*)([\s\S]*?)(\/?>|\?>)?$/.exec(tag);
+      if (!match) return escapeHtml(tag);
+      const [, open, name, rest, close = ""] = match;
+      const isDeclaration = open === "<?" || open === "<!";
+      let output = xmlSpan("xml-punct", open) +
+        xmlSpan(isDeclaration ? "xml-decl" : "xml-tag", name);
+      const attributePattern = /([^\s=]+)(\s*=\s*)?("[^"]*"?|'[^']*'?)?|(\s+)/g;
+      let attribute;
+      while ((attribute = attributePattern.exec(rest))) {
+        if (attribute[4]) {
+          output += attribute[4];
+          continue;
+        }
+        output += xmlSpan("xml-attr", attribute[1]);
+        if (attribute[2]) output += xmlSpan("xml-punct", attribute[2]);
+        if (attribute[3]) {
+          output += `<span class="xml-value">${highlightText(attribute[3])}</span>`;
+        }
+      }
+      return output + xmlSpan("xml-punct", close);
+    }
+
+    function createLineHighlighter() {
+      let inComment = false;
+      let inCdata = false;
+
+      return line => {
+        let output = "";
+        let rest = line;
+
+        while (rest) {
+          if (inComment || inCdata) {
+            const terminator = inComment ? "-->" : "]]>";
+            const end = rest.indexOf(terminator);
+            if (end === -1) return output + xmlSpan("xml-comment", rest);
+            output += xmlSpan("xml-comment", rest.slice(0, end + terminator.length));
+            rest = rest.slice(end + terminator.length);
+            inComment = false;
+            inCdata = false;
+            continue;
+          }
+
+          const tokenPattern = /<!--[\\s\\S]*?(?:-->|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)|<[^>]*>?/;
+          const tokenMatch = tokenPattern.exec(rest);
+          if (!tokenMatch) return output + highlightText(rest);
+
+          output += highlightText(rest.slice(0, tokenMatch.index));
+          const token = tokenMatch[0];
+          if (token.startsWith("<!--")) {
+            if (!token.endsWith("-->")) inComment = true;
+            output += xmlSpan("xml-comment", token);
+          } else if (token.startsWith("<![CDATA[")) {
+            if (!token.endsWith("]]>")) inCdata = true;
+            output += xmlSpan("xml-comment", token);
+          } else {
+            output += highlightTag(token);
+          }
+          rest = rest.slice(tokenMatch.index + token.length);
+        }
+
+        return output || "&nbsp;";
+      };
+    }
+
+    function buildDiff(original, current) {
+      const before = original.split(/\r\n|\n|\r/);
+      const after = current.split(/\r\n|\n|\r/);
+      const trace = [];
+      let frontier = new Map([[1, 0]]);
+      let traceCells = 0;
+      const maxTraceCells = 200000;
+
+      for (let distance = 0; distance <= before.length + after.length; distance++) {
+        traceCells += frontier.size;
+        if (traceCells > maxTraceCells) break;
+        trace.push(new Map(frontier));
+
+        for (let diagonal = -distance; diagonal <= distance; diagonal += 2) {
+          let x;
+          if (diagonal === -distance ||
+              (diagonal !== distance &&
+                (frontier.get(diagonal - 1) ?? -1) < (frontier.get(diagonal + 1) ?? -1))) {
+            x = frontier.get(diagonal + 1) ?? 0;
+          } else {
+            x = (frontier.get(diagonal - 1) ?? 0) + 1;
+          }
+          let y = x - diagonal;
+
+          while (x < before.length && y < after.length && before[x] === after[y]) {
+            x++;
+            y++;
+          }
+          frontier.set(diagonal, x);
+
+          if (x >= before.length && y >= after.length) {
+            return backtrackDiff(trace, before, after);
+          }
+        }
+      }
+
+      const fallback = [];
+      let prefix = 0;
+      while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) {
+        fallback.push({ type: "equal", text: before[prefix++] });
+      }
+      let beforeEnd = before.length;
+      let afterEnd = after.length;
+      const suffix = [];
+      while (beforeEnd > prefix && afterEnd > prefix &&
+          before[beforeEnd - 1] === after[afterEnd - 1]) {
+        suffix.unshift({ type: "equal", text: before[--beforeEnd] });
+        afterEnd--;
+      }
+      for (let index = prefix; index < beforeEnd; index++) {
+        fallback.push({ type: "removed", text: before[index] });
+      }
+      for (let index = prefix; index < afterEnd; index++) {
+        fallback.push({ type: "added", text: after[index] });
+      }
+      return fallback.concat(suffix);
+    }
+
+    function backtrackDiff(trace, before, after) {
+      let x = before.length;
+      let y = after.length;
+      const operations = [];
+
+      for (let distance = trace.length - 1; distance >= 0; distance--) {
+        const frontier = trace[distance];
+        const diagonal = x - y;
+        const previousDiagonal = diagonal === -distance ||
+          (diagonal !== distance &&
+            (frontier.get(diagonal - 1) ?? -1) < (frontier.get(diagonal + 1) ?? -1))
+          ? diagonal + 1
+          : diagonal - 1;
+        const previousX = frontier.get(previousDiagonal) ?? 0;
+        const previousY = previousX - previousDiagonal;
+
+        while (x > previousX && y > previousY) {
+          operations.push({ type: "equal", text: before[--x] });
+          y--;
+        }
+        if (distance === 0) break;
+        if (x === previousX) {
+          operations.push({ type: "added", text: after[--y] });
+        } else {
+          operations.push({ type: "removed", text: before[--x] });
+        }
+      }
+
+      return operations.reverse();
+    }
+
+    function createDiffCell(text, lineNumber, type, side, highlighter) {
+      const cell = document.createElement("div");
+      cell.className = `review-diff-cell${type ? ` review-diff-cell--${type}` : ""}`;
+      cell.setAttribute("role", "cell");
+      cell.dataset.side = side;
+      if (text === null) return cell;
+
+      const number = document.createElement("span");
+      number.className = "review-line-number";
+      number.textContent = String(lineNumber);
+      const content = document.createElement("code");
+      content.className = "review-line-text";
+      content.innerHTML = highlighter(text);
+      cell.append(number, content);
+      return cell;
+    }
+
+    function renderComparison(comparison) {
+      diffRows.replaceChildren();
+      changeGroups.length = 0;
+      activeChangeIndex = -1;
+      updateChangeNavigation();
+      if (!comparison) {
+        diffContainer.hidden = true;
+        emptyState.hidden = false;
+        return;
+      }
+
+      const operations = buildDiff(comparison.original, comparison.current);
+      const originalHighlighter = createLineHighlighter();
+      const currentHighlighter = createLineHighlighter();
+      let originalLineNumber = 0;
+      let currentLineNumber = 0;
+      let removedCount = 0;
+      let addedCount = 0;
+      let currentChangeGroup = null;
+
+      for (const operation of operations) {
+        const row = document.createElement("div");
+        row.className = "review-diff-row";
+        row.setAttribute("role", "row");
+        if (operation.type === "equal") {
+          currentChangeGroup = null;
+        } else {
+          row.classList.add("review-diff-row--changed");
+          if (!currentChangeGroup) {
+            currentChangeGroup = [];
+            changeGroups.push(currentChangeGroup);
+          }
+          currentChangeGroup.push(row);
+        }
+        let originalText = null;
+        let currentText = null;
+        let originalType = "";
+        let currentType = "";
+
+        if (operation.type === "equal") {
+          originalText = currentText = operation.text;
+          originalLineNumber++;
+          currentLineNumber++;
+        } else if (operation.type === "removed") {
+          originalText = operation.text;
+          originalType = "removed";
+          originalLineNumber++;
+          removedCount++;
+        } else {
+          currentText = operation.text;
+          currentType = "added";
+          currentLineNumber++;
+          addedCount++;
+        }
+
+        row.append(
+          createDiffCell(originalText, originalLineNumber, originalType, "original", originalHighlighter),
+          createDiffCell(currentText, currentLineNumber, currentType, "current", currentHighlighter)
+        );
+        diffRows.appendChild(row);
+      }
+
+      updateChangeNavigation();
+      diffSummary.textContent = removedCount || addedCount
+        ? `${removedCount} line${removedCount === 1 ? "" : "s"} removed · ${addedCount} line${addedCount === 1 ? "" : "s"} added`
+        : "No differences";
+      diffContainer.hidden = false;
+      emptyState.hidden = true;
+      document.querySelector(".review-diff-scroll").scrollTop = 0;
+      document.querySelector(".review-diff-scroll").scrollLeft = 0;
+    }
+
+    window.addEventListener("message", event => {
+      const message = event.data;
+      if (event.source !== window.parent ||
+          (event.origin !== window.location.origin && event.origin !== "null") ||
+          !message || message.channel !== "viritura-review" ||
+          message.type !== "load-comparison") {
+        return;
+      }
+
+      const comparison = message.comparison;
+      if (comparison !== null &&
+          (!comparison || typeof comparison.original !== "string" ||
+            typeof comparison.current !== "string")) {
+        return;
+      }
+      renderComparison(comparison);
+    });
+
+    window.ButtonActionList.add(document, "click", "Navigate review tabs and changes", event => {
+      if (!(event.target instanceof Element)) return;
+      const changeButton = event.target.closest("button[data-review-change]");
+      if (changeButton) {
+        navigateChange(changeButton.dataset.reviewChange === "next" ? 1 : -1);
+        return;
+      }
+      const tab = event.target.closest('button[role="tab"][data-ui]');
+      if (!tab || !["Partition", "MusicXML"].includes(tab.dataset.ui)) return;
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "review-tab",
+        tab: tab.dataset.ui
+      }, "*");
+    });
+  </script>
+</body>
+
+</html>
