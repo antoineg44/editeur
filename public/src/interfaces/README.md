@@ -25,10 +25,12 @@ Quelques points d'entrée :
 | Play | [play.html](./screens/play.html) |
 | Roll | [roll.html](./screens/roll.html) |
 | Review | [review.html](./screens/review.html) |
+| Review MusicXML | [review-musicxml.html](./screens/review-musicxml.html) |
 | Publish | [publish.html](./screens/publish.html) |
 | Accueil | [start.html](./dialogs/start.html) |
 | Nouveau projet | [new-project.html](./dialogs/new-project.html) |
 | Menu File | [menu-file.html](./dialogs/menu-file.html) |
+| Réglages d’instrument | [instrument-settings.html](./dialogs/instrument-settings.html) |
 | Réglages Appearance | [settings-appearance.html](./dialogs/settings-appearance.html) |
 
 Le manifeste donne la liste complète. Plusieurs identifiants peuvent pointer
