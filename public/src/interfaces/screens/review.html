@@ -8,41 +8,98 @@
   <link rel="stylesheet" href="../../assets/notation.css">
   <link rel="stylesheet" href="../../assets/interface.css">
   <link rel="stylesheet" href="../../assets/navigation.css">
+  <script src="../../assets/button-action-list.js"></script>
   <script defer src="../../assets/local-frame.js"></script>
+  <style>
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    .review-tabs {
+      flex: 0 0 auto;
+    }
+
+    .review-tab-content {
+      display: flex;
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: hidden;
+    }
+  </style>
 </head>
 
 <body>
   <div id="diff-main-container" style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
     <div id="diff-content-container"
       style="display: flex; flex: 1 1 0%; flex-direction: column; min-height: 0px; overflow: hidden;">
-      <div style="flex: 1 1 0%; min-height: 0px; display: flex; overflow: hidden;">
-        <div
-          style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
-          <div class="static-score">
-            Partition — aperçu statique
+      <div class="_tabBar_qi46t_7 _panelTabBar_qi46t_16 review-tabs" role="tablist"
+        aria-label="Review views">
+        <button type="button" class="_tabButton_qi46t_27" aria-selected="true" role="tab" data-ui="Partition">
+          <span class="_tabIcon_qi46t_119"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" class="lucide lucide-music" aria-hidden="true">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg></span><span class="_tabLabel_qi46t_125">Partition</span>
+        </button>
+        <button type="button" class="_tabButton_qi46t_27" aria-selected="false" role="tab" data-ui="MusicXML">
+          <span class="_tabIcon_qi46t_119"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13"
+              viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round" class="lucide lucide-file-code-corner lucide-file-code-2" aria-hidden="true">
+              <path
+                d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35">
+              </path>
+              <path d="M14 2v5a1 1 0 0 0 1 1h5"></path>
+              <path d="m5 16-3 3 3 3"></path>
+              <path d="m9 22 3-3-3-3"></path>
+            </svg></span><span class="_tabLabel_qi46t_125">MusicXML</span>
+        </button>
+      </div>
+      <div class="review-tab-content" role="tabpanel" aria-label="Partition">
+        <div style="flex: 1 1 0%; min-height: 0px; display: flex; overflow: hidden;">
+          <div
+            style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
+            <div class="static-score">
+              Partition — aperçu statique
+            </div>
+            <div
+              style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(198, 40, 40, 0.25); pointer-events: none; color: rgb(198, 40, 40); background: rgba(198, 40, 40, 0.1);">
+              Before
+            </div>
+          </div>
+          <div role="separator" aria-label="Before and after scores" aria-orientation="vertical"
+            style="display: flex; align-items: stretch; justify-content: center; width: 10px; flex-shrink: 0; background: color-mix(in srgb, var(--canvas-bg, #e0e2ea) 82%, var(--surface)); box-shadow: rgba(20, 20, 28, 0.08) 1px 0px inset, rgba(20, 20, 28, 0.08) -1px 0px inset;">
+            <span style="width: 1px; background: color-mix(in srgb, var(--text-muted) 30%, transparent);"></span>
           </div>
           <div
-            style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(198, 40, 40, 0.25); pointer-events: none; color: rgb(198, 40, 40); background: rgba(198, 40, 40, 0.1);">
-            Before
-          </div>
-        </div>
-        <div role="separator" aria-label="Before and after scores" aria-orientation="vertical"
-          style="display: flex; align-items: stretch; justify-content: center; width: 10px; flex-shrink: 0; background: color-mix(in srgb, var(--canvas-bg, #e0e2ea) 82%, var(--surface)); box-shadow: rgba(20, 20, 28, 0.08) 1px 0px inset, rgba(20, 20, 28, 0.08) -1px 0px inset;">
-          <span style="width: 1px; background: color-mix(in srgb, var(--text-muted) 30%, transparent);"></span>
-        </div>
-        <div
-          style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
-          <div class="static-score">
-            Partition — aperçu statique
-          </div>
-          <div
-            style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(46, 125, 50, 0.25); pointer-events: none; color: rgb(46, 125, 50); background: rgba(46, 125, 50, 0.1);">
-            After
+            style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
+            <div class="static-score">
+              Partition — aperçu statique
+            </div>
+            <div
+              style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(46, 125, 50, 0.25); pointer-events: none; color: rgb(46, 125, 50); background: rgba(46, 125, 50, 0.1);">
+              After
+            </div>
           </div>
         </div>
       </div>
     </div>
   </div>
+  <script>
+    window.ButtonActionList.add(document, "click", "Navigate review tabs", event => {
+      if (!(event.target instanceof Element)) return;
+      const tab = event.target.closest('button[role="tab"][data-ui]');
+      if (!tab || !["Partition", "MusicXML"].includes(tab.dataset.ui)) return;
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "review-tab",
+        tab: tab.dataset.ui
+      }, "*");
+    });
+  </script>
 </body>
 
 </html>
