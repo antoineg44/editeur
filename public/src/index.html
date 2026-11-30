@@ -16,6 +16,7 @@
     <script src="./js/menu.js"></script>
     <script src="./js/play.js"></script>
     <script src="./js/history.js"></script>
+    <script src="./js/instrument.js"></script>
     <script src="./js/file.js"></script>
     <script src="./js/config-file.js"></script>
     <script src="./js/transpose.js"></script>
@@ -209,6 +210,13 @@
     <iframe id="text-dialog-frame" data-src="./interfaces/dialogs/add-text.html" title="Ajouter un texte"
         style="position: fixed; inset: 0; z-index: 1500; width: 100vw; height: 100vh; border: 0; background: transparent;"
         hidden></iframe>
+    <iframe id="instruments-dialog-frame" data-src="./interfaces/dialogs/instruments.html" title="Add instrument"
+        style="position: fixed; inset: 0; z-index: 1500; width: 100vw; height: 100vh; border: 0; background: transparent;"
+        hidden></iframe>
+    <iframe id="instrument-settings-dialog-frame" data-src="./interfaces/dialogs/instrument-settings.html"
+        title="Instrument settings"
+        style="position: fixed; inset: 0; z-index: 1500; width: 100vw; height: 100vh; border: 0; background: transparent;"
+        hidden></iframe>
     <div id="text-placement-status" role="status" aria-live="polite" aria-atomic="true"
         style="position: fixed; left: 50%; bottom: 1.25rem; z-index: 1300; transform: translateX(-50%); padding: 0.7rem 1rem; border-radius: 0.5rem; background: #222; color: #fff; box-shadow: 0 0.3rem 1rem rgb(0 0 0 / 25%); pointer-events: none;"
         hidden></div>
@@ -217,6 +225,8 @@
             const horizontalMenuFrame = document.getElementById("horizontal-menu-frame");
             const editMenuFrame = document.getElementById("edit-menu-frame");
             const textDialogFrame = document.getElementById("text-dialog-frame");
+            const instrumentsDialogFrame = document.getElementById("instruments-dialog-frame");
+            const instrumentSettingsDialogFrame = document.getElementById("instrument-settings-dialog-frame");
             const menuOverlays = {
                 edit: editMenuFrame,
                 file: document.getElementById("file-menu-frame"),
@@ -241,6 +251,10 @@
                 History: "./interfaces/screens/write-history.html",
                 Properties: "./interfaces/screens/write-properties.html"
             };
+            const reviewTabSources = {
+                Partition: "./interfaces/screens/review.html",
+                MusicXML: "./interfaces/screens/review-musicxml.html"
+            };
             const setupTabSources = {
                 Project: "./interfaces/screens/setup-project.html",
                 Instruments: "./interfaces/screens/setup.html",
@@ -257,6 +271,26 @@
             let resizePointerId = null;
             let previousCursor = "";
             let previousUserSelect = "";
+            let setupInstrumentNames = ["Piano"];
+            let setupInstrumentVoices = {};
+            let setupHiddenVoices = {};
+            let activeInstrumentSettingsName = null;
+            let pendingInstrumentSettingsConfiguration = null;
+
+            function sendInstrumentSettingsConfiguration(configuration) {
+                if (!configuration) return;
+                pendingInstrumentSettingsConfiguration = null;
+                if (configuration.name !== activeInstrumentSettingsName) return;
+                instrumentSettingsDialogFrame.contentWindow.postMessage({
+                    channel: "viritura-instrument-settings",
+                    type: "dialog-open",
+                    configuration
+                }, "*");
+            }
+
+            instrumentSettingsDialogFrame.addEventListener("load", () =>
+                sendInstrumentSettingsConfiguration(pendingInstrumentSettingsConfiguration)
+            );
 
             function openToolbarOptions(menu, message) {
                 const frame = menuOverlays[menu];
@@ -359,6 +393,93 @@
                 textDialogFrame.hidden = false;
             }
 
+            function showInstrumentsDialog() {
+                const sendOpenMessage = () => {
+                    instrumentsDialogFrame.contentWindow.postMessage({
+                        channel: "viritura-instruments",
+                        type: "dialog-open",
+                        existingInstruments: [...new Set(setupInstrumentNames)]
+                    }, "*");
+                };
+                instrumentsDialogFrame.hidden = false;
+                if (!instrumentsDialogFrame.hasAttribute("src")) {
+                    instrumentsDialogFrame.addEventListener("load", sendOpenMessage, { once: true });
+                    instrumentsDialogFrame.src = instrumentsDialogFrame.dataset.src;
+                } else if (instrumentsDialogFrame.contentDocument?.readyState === "complete") {
+                    sendOpenMessage();
+                } else {
+                    instrumentsDialogFrame.addEventListener("load", sendOpenMessage, { once: true });
+                }
+            }
+
+            function showInstrumentSettingsDialog(instrumentName) {
+                if (!window.FileActions) {
+                    throw new Error("Instrument settings are not available yet.");
+                }
+                const configuration = window.FileActions.getInstrumentConfiguration(instrumentName);
+                activeInstrumentSettingsName = configuration.name;
+                pendingInstrumentSettingsConfiguration = configuration;
+                instrumentSettingsDialogFrame.hidden = false;
+                if (!instrumentSettingsDialogFrame.hasAttribute("src")) {
+                    instrumentSettingsDialogFrame.src = instrumentSettingsDialogFrame.dataset.src;
+                } else if (instrumentSettingsDialogFrame.contentDocument?.readyState === "complete") {
+                    sendInstrumentSettingsConfiguration(configuration);
+                }
+            }
+
+            function hideInstrumentSettingsDialog() {
+                instrumentSettingsDialogFrame.hidden = true;
+                activeInstrumentSettingsName = null;
+                pendingInstrumentSettingsConfiguration = null;
+            }
+
+            function postSetupInstrumentList() {
+                setupFrame.contentWindow.postMessage({
+                    channel: "viritura-setup",
+                    type: "setup-instruments-update",
+                    instruments: setupInstrumentNames,
+                    voices: setupInstrumentVoices,
+                    hiddenVoices: setupHiddenVoices
+                }, "*");
+            }
+
+            function replaceSetupInstrumentList(instruments, voices = {}, hiddenVoices = {}) {
+                if (!Array.isArray(instruments) ||
+                    !instruments.every(name => typeof name === "string") ||
+                    !voices || typeof voices !== "object" || Array.isArray(voices) ||
+                    !Object.values(voices).every(staves =>
+                        Array.isArray(staves) && staves.every(staff =>
+                            staff && typeof staff.partId === "string" &&
+                            typeof staff.staffNumber === "string" && typeof staff.label === "string" &&
+                            Array.isArray(staff.voices) &&
+                            staff.voices.every(voice => typeof voice === "string")
+                        )
+                    ) ||
+                    !hiddenVoices || typeof hiddenVoices !== "object" ||
+                    Array.isArray(hiddenVoices) ||
+                    !Object.values(hiddenVoices).every(items =>
+                        Array.isArray(items) && items.every(voice => typeof voice === "string")
+                    )) {
+                    throw new TypeError("Setup instrument names and voice lists must be valid.");
+                }
+                setupInstrumentNames = instruments.slice();
+                setupInstrumentVoices = Object.fromEntries(
+                    Object.entries(voices).map(([name, staves]) => [
+                        name,
+                        staves.map(staff => ({ ...staff, voices: staff.voices.slice() }))
+                    ])
+                );
+                setupHiddenVoices = Object.fromEntries(
+                    Object.entries(hiddenVoices).map(([name, items]) => [name, items.slice()])
+                );
+                postSetupInstrumentList();
+            }
+
+            function hideInstrumentsDialog() {
+                instrumentsDialogFrame.hidden = true;
+                setupFrame.contentDocument?.querySelector('[data-ui^="Add instrument"]')?.focus();
+            }
+
             function getToolbarLocalPosition(source, clientX, clientY) {
                 if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
                 const sourceFrame = [
@@ -414,6 +535,14 @@
                     bounds.left + message.clientX,
                     bounds.top + message.clientY
                 );
+            }
+
+            function sendReviewComparison() {
+                reviewFrame.contentWindow.postMessage({
+                    channel: "viritura-review",
+                    type: "load-comparison",
+                    comparison: window.FileActions.getReviewContent()
+                }, "*");
             }
 
             const messageActionHandlers = {
@@ -652,6 +781,122 @@
                 cancelTextTypeDialog: function cancelTextTypeDialog() {
                     textDialogFrame.hidden = true;
                 },
+                openInstrumentsDialog: function openInstrumentsDialog() {
+                    showInstrumentsDialog();
+                },
+                openInstrumentSettings: function openInstrumentSettings(event, message) {
+                    try {
+                        showInstrumentSettingsDialog(message.instrumentName);
+                    } catch (error) {
+                        console.error("Could not load instrument settings.", error);
+                        window.alert(`Impossible de charger les réglages de l’instrument : ${error.message}`);
+                    }
+                },
+                closeInstrumentSettingsDialog: function closeInstrumentSettingsDialog() {
+                    hideInstrumentSettingsDialog();
+                },
+                saveInstrumentSettings: async function saveInstrumentSettings(event, message) {
+                    if (message.instrumentName !== activeInstrumentSettingsName) return;
+                    try {
+                        const updated = await window.FileActions.updateInstrumentConfiguration(
+                            activeInstrumentSettingsName,
+                            message.settings
+                        );
+                        hideInstrumentSettingsDialog();
+                        if (!updated) {
+                            window.alert("Les réglages ont été enregistrés dans le MusicXML, mais la partition n’a pas pu être actualisée.");
+                        }
+                    } catch (error) {
+                        console.error("Could not save instrument settings.", error);
+                        instrumentSettingsDialogFrame.contentWindow.postMessage({
+                            channel: "viritura-instrument-settings",
+                            type: "dialog-error",
+                            message: `Impossible d’enregistrer les réglages : ${error.message}`
+                        }, "*");
+                    }
+                },
+                deleteInstrumentSettings: async function deleteInstrumentSettings(event, message) {
+                    if (message.instrumentName !== activeInstrumentSettingsName) return;
+                    try {
+                        const deleted = await window.FileActions.deleteInstrument(
+                            activeInstrumentSettingsName
+                        );
+                        hideInstrumentSettingsDialog();
+                        if (!deleted) {
+                            window.alert("L’instrument a été supprimé du MusicXML, mais la partition n’a pas pu être actualisée.");
+                        }
+                    } catch (error) {
+                        console.error("Could not remove the instrument from the MusicXML score.", error);
+                        instrumentSettingsDialogFrame.contentWindow.postMessage({
+                            channel: "viritura-instrument-settings",
+                            type: "dialog-error",
+                            message: `Impossible de supprimer l’instrument : ${error.message}`
+                        }, "*");
+                    }
+                },
+                closeInstrumentsDialog: function closeInstrumentsDialog() {
+                    hideInstrumentsDialog();
+                },
+                addInstrument: function addInstrument(event, message) {
+                    const name = message.name.trim();
+                    if (!name) {
+                        window.alert("Choisissez un instrument avant de l’ajouter.");
+                        return;
+                    }
+                    try {
+                        const render = window.FileActions.addInstrument(name, message.defaults);
+                        hideInstrumentsDialog();
+                        render.then(success => {
+                            if (!success) {
+                                window.alert("L’instrument a été ajouté au MusicXML, mais la partition n’a pas pu être actualisée.");
+                            }
+                        }).catch(error => {
+                            console.error("Could not add the instrument to the MusicXML score.", error);
+                            window.alert(`Impossible d’ajouter l’instrument au MusicXML : ${error.message}`);
+                        });
+                    } catch (error) {
+                        console.error("Could not add the instrument to the MusicXML score.", error);
+                        window.alert(`Impossible d’ajouter l’instrument au MusicXML : ${error.message}`);
+                    }
+                },
+                syncSetupInstruments: function syncSetupInstruments() {
+                    postSetupInstrumentList();
+                },
+                setSetupVoiceVisibility: function setSetupVoiceVisibility(event, message) {
+                    try {
+                        window.FileActions.setVoiceVisibility(
+                            message.partId,
+                            message.staffNumber,
+                            message.voiceId,
+                            message.hidden
+                        ).catch(error => {
+                            console.error("Could not change voice visibility.", error);
+                            window.alert(`Impossible de modifier la visibilité de la voix : ${error.message}`);
+                            postSetupInstrumentList();
+                        });
+                    } catch (error) {
+                        console.error("Could not change voice visibility.", error);
+                        window.alert(`Impossible de modifier la visibilité de la voix : ${error.message}`);
+                        postSetupInstrumentList();
+                    }
+                },
+                reorderSetupInstruments: async function reorderSetupInstruments(event, message) {
+                    try {
+                        const instrumentOrder = JSON.parse(message.instrumentOrder);
+                        if (!Array.isArray(instrumentOrder) ||
+                            !instrumentOrder.every(name => typeof name === "string")) {
+                            throw new TypeError("The instrument order must be a list of names.");
+                        }
+                        const rendered = await window.FileActions.reorderInstruments(instrumentOrder);
+                        if (!rendered) {
+                            window.alert("L’ordre des instruments a été modifié dans le MusicXML, mais la partition n’a pas pu être actualisée.");
+                        }
+                    } catch (error) {
+                        console.error("Could not reorder instruments in the MusicXML score.", error);
+                        postSetupInstrumentList();
+                        window.alert(`Impossible de réordonner les instruments : ${error.message}`);
+                    }
+                },
                 beginTextPlacement: function beginTextPlacement(event, message) {
                     textDialogFrame.hidden = true;
                     try {
@@ -713,6 +958,19 @@
                 showEngraveProperties: function showEngraveProperties() {
                     engraveFrame.src = engraveTabSources.Properties;
                     engraveFrame.title = "Properties screen";
+                },
+                showReviewPartition: function showReviewPartition() {
+                    reviewFrame.src = reviewTabSources.Partition;
+                    reviewFrame.title = "Review — Partition";
+                },
+                showReviewMusicXML: function showReviewMusicXML() {
+                    if (reviewFrame.getAttribute("src") === reviewTabSources.MusicXML) {
+                        sendReviewComparison();
+                    } else {
+                        reviewFrame.addEventListener("load", sendReviewComparison, { once: true });
+                        reviewFrame.src = reviewTabSources.MusicXML;
+                    }
+                    reviewFrame.title = "Review — MusicXML";
                 },
                 selectSetupActivity: function selectSetupActivity(event, message) {
                     if (message.wasSelected && !screenPanel.hidden) {
@@ -837,6 +1095,9 @@
                     rollFrame.hidden = true;
                     reviewFrame.hidden = false;
                     publishFrame.hidden = true;
+                    if (reviewFrame.getAttribute("src") === reviewTabSources.MusicXML) {
+                        sendReviewComparison();
+                    }
                 },
                 selectPublishActivity: function selectPublishActivity(event, message) {
                     if (message.wasSelected && !screenPanel.hidden) {
@@ -896,6 +1157,16 @@
                 { message: "add-selected-text", source: menuOverlays.edit.contentWindow, handler: "addText" },
                 { message: "text-type-dialog-cancel", source: textDialogFrame.contentWindow, handler: "cancelTextTypeDialog" },
                 { message: "text-placement-request", types: { textType: "string", text: "string", beatUnit: "string", perMinute: "number", dynamic: "string" }, source: textDialogFrame.contentWindow, handler: "beginTextPlacement" },
+                { message: "setup-open-instruments", source: setupFrame.contentWindow, handler: "openInstrumentsDialog" },
+                { message: "setup-instruments-ready", source: setupFrame.contentWindow, handler: "syncSetupInstruments" },
+                { message: "setup-instrument-settings", types: { instrumentName: "string" }, source: setupFrame.contentWindow, handler: "openInstrumentSettings" },
+                { message: "setup-voice-visibility", types: { partId: "string", staffNumber: "string", voiceId: "string", hidden: "boolean" }, source: setupFrame.contentWindow, handler: "setSetupVoiceVisibility" },
+                { message: "setup-instrument-order", types: { instrumentOrder: "string" }, source: setupFrame.contentWindow, handler: "reorderSetupInstruments" },
+                { message: "instruments-dialog-close", source: instrumentsDialogFrame.contentWindow, handler: "closeInstrumentsDialog" },
+                { message: "instrument-selected", types: { name: "string", defaults: "object" }, source: instrumentsDialogFrame.contentWindow, handler: "addInstrument" },
+                { message: "instrument-settings-close", source: instrumentSettingsDialogFrame.contentWindow, handler: "closeInstrumentSettingsDialog" },
+                { message: "instrument-settings-save", types: { instrumentName: "string" }, source: instrumentSettingsDialogFrame.contentWindow, handler: "saveInstrumentSettings" },
+                { message: "instrument-settings-delete", types: { instrumentName: "string" }, source: instrumentSettingsDialogFrame.contentWindow, handler: "deleteInstrumentSettings" },
                 { message: "menu-dismiss", data: { menu: "view" }, source: menuOverlays.view.contentWindow, handler: "closeViewMenu" },
                 { message: "menu-dismiss", data: { menu: "help" }, source: menuOverlays.help.contentWindow, handler: "closeHelpMenu" },
                 { message: "menu-dismiss", data: { menu: "dots" }, source: menuOverlays.dots.contentWindow, handler: "closeDotsMenu" },
@@ -917,6 +1188,8 @@
                 { message: "engrave-tab", data: { tab: "House Style" }, source: engraveFrame.contentWindow, handler: "showEngraveHouseStyle" },
                 { message: "engrave-tab", data: { tab: "Layouts" }, source: engraveFrame.contentWindow, handler: "showEngraveLayouts" },
                 { message: "engrave-tab", data: { tab: "Properties" }, source: engraveFrame.contentWindow, handler: "showEngraveProperties" },
+                { message: "review-tab", data: { tab: "Partition" }, source: reviewFrame.contentWindow, handler: "showReviewPartition" },
+                { message: "review-tab", data: { tab: "MusicXML" }, source: reviewFrame.contentWindow, handler: "showReviewMusicXML" },
                 { message: "menu-action", data: { activity: "setup" }, types: { wasSelected: "boolean" }, source: menuFrame.contentWindow, handler: "selectSetupActivity" },
                 { message: "menu-action", data: { activity: "write" }, types: { wasSelected: "boolean" }, source: menuFrame.contentWindow, handler: "selectWriteActivity" },
                 { message: "menu-action", data: { activity: "edit" }, types: { wasSelected: "boolean" }, source: menuFrame.contentWindow, handler: "selectEditActivity" },
@@ -945,6 +1218,7 @@
                 fileMenuWindow: menuOverlays.file.contentWindow,
                 editorWindow: editFrame.contentWindow,
                 horizontalMenuWindow: horizontalMenuFrame.contentWindow,
+                updateSetupInstruments: replaceSetupInstrumentList,
                 selectEditActivity: function selectEditActivity() {
                     messageActionHandlers.selectEditActivity(null, { wasSelected: false });
                 },
