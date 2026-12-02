@@ -7,6 +7,55 @@
     let renderMusicXmlDocument = null;
     let osmd = null;
     const hiddenVoiceIds = new Map();
+    const lyricsVisibilityByVoice = new Map();
+    const pitchSteps = ["C", "D", "E", "F", "G", "A", "B"];
+    const naturalSemitones = [0, 2, 4, 5, 7, 9, 11];
+    const sharpOrder = ["F", "C", "G", "D", "A", "E", "B"];
+    const flatOrder = ["B", "E", "A", "D", "G", "C", "F"];
+    const keyTonicsByFifths = new Map([
+        [-7, { step: "C", alter: -1 }],
+        [-6, { step: "G", alter: -1 }],
+        [-5, { step: "D", alter: -1 }],
+        [-4, { step: "A", alter: -1 }],
+        [-3, { step: "E", alter: -1 }],
+        [-2, { step: "B", alter: -1 }],
+        [-1, { step: "F", alter: 0 }],
+        [0, { step: "C", alter: 0 }],
+        [1, { step: "G", alter: 0 }],
+        [2, { step: "D", alter: 0 }],
+        [3, { step: "A", alter: 0 }],
+        [4, { step: "E", alter: 0 }],
+        [5, { step: "B", alter: 0 }],
+        [6, { step: "F", alter: 1 }],
+        [7, { step: "C", alter: 1 }]
+    ]);
+    const keyFifthsByTonic = new Map(Array.from(keyTonicsByFifths, ([fifths, tonic]) => [
+        `${tonic.step}:${tonic.alter}`,
+        fifths
+    ]));
+    const keyModeOffsets = new Map([
+        ["major", { diatonic: 0, chromatic: 0 }],
+        ["ionian", { diatonic: 0, chromatic: 0 }],
+        ["minor", { diatonic: 5, chromatic: 9 }],
+        ["aeolian", { diatonic: 5, chromatic: 9 }],
+        ["dorian", { diatonic: 1, chromatic: 2 }],
+        ["phrygian", { diatonic: 2, chromatic: 4 }],
+        ["lydian", { diatonic: 3, chromatic: 5 }],
+        ["mixolydian", { diatonic: 4, chromatic: 7 }],
+        ["locrian", { diatonic: 6, chromatic: 11 }],
+        ["none", { diatonic: 0, chromatic: 0 }]
+    ]);
+    const accidentalNames = new Map([
+        [-2, "flat-flat"],
+        [-1.5, "three-quarters-flat"],
+        [-1, "flat"],
+        [-0.5, "quarter-flat"],
+        [0, "natural"],
+        [0.5, "quarter-sharp"],
+        [1, "sharp"],
+        [1.5, "three-quarters-sharp"],
+        [2, "double-sharp"]
+    ]);
 
     function getXmlChildren(parent, name) {
         return parent
@@ -49,6 +98,25 @@
 
     function getMusicXmlStaffKey(partId, staffNumber) {
         return JSON.stringify([partId, String(staffNumber)]);
+    }
+
+    function getMusicXmlVoiceKey(partId, staffNumber, voiceId) {
+        return JSON.stringify([partId, String(staffNumber), String(voiceId)]);
+    }
+
+    function isVoiceHidden(partId, staffNumber, voiceId) {
+        return hiddenVoiceIds
+            .get(getMusicXmlStaffKey(partId, staffNumber))
+            ?.has(String(voiceId)) || false;
+    }
+
+    function shouldRenderLyrics(partId, staffNumber, voiceId, verseNumber) {
+        if (isVoiceHidden(partId, staffNumber, voiceId)) return false;
+        const visibility = lyricsVisibilityByVoice.get(
+            getMusicXmlVoiceKey(partId, staffNumber, voiceId)
+        ) || "all";
+        return visibility === "all" ||
+            (visibility === "first" && String(verseNumber || "1") === "1");
     }
 
     function getMusicXmlParts(xmlDocument, partId) {
@@ -100,7 +168,12 @@
                     const staffKey = getMusicXmlStaffKey(partId, staffNumber);
                     let staff = group.get(staffKey);
                     if (!staff) {
-                        staff = { partId, staffNumber, voices: new Set() };
+                        staff = {
+                            partId,
+                            staffNumber,
+                            voices: new Set(),
+                            lyricVoices: new Set()
+                        };
                         group.set(staffKey, staff);
                     }
                     return staff;
@@ -114,7 +187,11 @@
                 for (const note of notes) {
                     const staffNumber = getXmlChild(note, "staff")?.textContent.trim() || "1";
                     const voiceId = getXmlChild(note, "voice")?.textContent.trim() || "1";
-                    getOrCreateStaff(staffNumber).voices.add(voiceId);
+                    const staff = getOrCreateStaff(staffNumber);
+                    staff.voices.add(voiceId);
+                    if (getXmlChildren(note, "lyric").length > 0) {
+                        staff.lyricVoices.add(voiceId);
+                    }
                 }
             }
         }
@@ -125,7 +202,8 @@
                 partId: staff.partId,
                 staffNumber: staff.staffNumber,
                 label: `Staff ${index + 1}`,
-                voices: Array.from(staff.voices)
+                voices: Array.from(staff.voices),
+                lyricVoices: Array.from(staff.lyricVoices)
             }))
         ]));
     }
@@ -347,6 +425,244 @@
         }
     }
 
+    function normalizeMusicXmlNumber(value) {
+        const normalized = Math.round(value * 1e8) / 1e8;
+        return Object.is(normalized, -0) ? 0 : normalized;
+    }
+
+    function transposeMusicXmlPitch(step, alter, octave, diatonic, chromatic) {
+        const sourceStepIndex = pitchSteps.indexOf(step);
+        if (sourceStepIndex < 0 || !Number.isInteger(octave) ||
+            !Number.isInteger(diatonic) || !Number.isFinite(chromatic)) {
+            throw new Error("Cannot transpose a MusicXML pitch with invalid pitch data.");
+        }
+
+        const targetPosition = sourceStepIndex + diatonic;
+        const targetStepIndex = ((targetPosition % pitchSteps.length) + pitchSteps.length) %
+            pitchSteps.length;
+        const targetOctave = octave + Math.floor(targetPosition / pitchSteps.length);
+        const sourceSemitones = octave * 12 + naturalSemitones[sourceStepIndex] + alter;
+        const targetAlter = normalizeMusicXmlNumber(
+            sourceSemitones + chromatic -
+            (targetOctave * 12 + naturalSemitones[targetStepIndex])
+        );
+        return {
+            step: pitchSteps[targetStepIndex],
+            octave: targetOctave,
+            alter: targetAlter
+        };
+    }
+
+    function getMusicXmlKeyAlteration(step, fifths) {
+        if (fifths > 0) return sharpOrder.slice(0, fifths).includes(step) ? 1 : 0;
+        if (fifths < 0) return flatOrder.slice(0, -fifths).includes(step) ? -1 : 0;
+        return 0;
+    }
+
+    function transposeMusicXmlKey(key, diatonic, chromatic) {
+        if (diatonic === 0 && chromatic === 0) return;
+        const fifthsElement = getXmlChild(key, "fifths");
+        const fifths = Number(fifthsElement?.textContent);
+        if (!fifthsElement || !Number.isInteger(fifths) || !keyTonicsByFifths.has(fifths)) {
+            throw new Error("Cannot transpose a non-standard MusicXML key signature.");
+        }
+
+        const mode = getXmlChild(key, "mode")?.textContent.trim().toLowerCase() || "major";
+        const modeOffset = keyModeOffsets.get(mode);
+        if (!modeOffset) {
+            throw new Error(`Cannot transpose the unsupported MusicXML key mode "${mode}".`);
+        }
+
+        const majorTonic = keyTonicsByFifths.get(fifths);
+        const sourceTonic = transposeMusicXmlPitch(
+            majorTonic.step,
+            majorTonic.alter,
+            4,
+            modeOffset.diatonic,
+            modeOffset.chromatic
+        );
+        const targetTonic = transposeMusicXmlPitch(
+            sourceTonic.step,
+            sourceTonic.alter,
+            sourceTonic.octave,
+            diatonic,
+            chromatic
+        );
+        const targetMajorTonic = transposeMusicXmlPitch(
+            targetTonic.step,
+            targetTonic.alter,
+            targetTonic.octave,
+            -modeOffset.diatonic,
+            -modeOffset.chromatic
+        );
+        const targetFifths = keyFifthsByTonic.get(
+            `${targetMajorTonic.step}:${targetMajorTonic.alter}`
+        );
+        if (targetFifths === undefined) {
+            throw new Error("The transposed key signature is outside the standard MusicXML range.");
+        }
+        fifthsElement.textContent = String(targetFifths);
+    }
+
+    function getMusicXmlTransposeValue(transpose, name) {
+        const value = Number(getXmlChild(transpose, name)?.textContent || 0);
+        if (!Number.isFinite(value) || (name === "diatonic" && !Number.isInteger(value))) {
+            throw new Error("The existing MusicXML instrument transposition is invalid.");
+        }
+        return value;
+    }
+
+    function getMusicXmlStaffTranspose(partAttributes, staffNumber) {
+        const transposes = partAttributes.flatMap(attributes =>
+            getXmlChildren(attributes, "transpose")
+        );
+        const transpose = transposes.find(item =>
+            item.getAttribute("number") === staffNumber
+        ) || transposes.find(item => !item.hasAttribute("number"));
+        return {
+            diatonic: getMusicXmlTransposeValue(transpose, "diatonic"),
+            chromatic: getMusicXmlTransposeValue(transpose, "chromatic")
+        };
+    }
+
+    function sameMusicXmlInterval(first, second) {
+        return first.diatonic === second.diatonic &&
+            Math.abs(first.chromatic - second.chromatic) < 1e-8;
+    }
+
+    function transposeMusicXmlKeyAttributes(attributes, staves, deltas) {
+        const keys = getXmlChildren(attributes, "key");
+        const numberedStaffs = new Set(keys
+            .map(key => key.getAttribute("number"))
+            .filter(Boolean));
+
+        for (const key of keys) {
+            const staffNumber = key.getAttribute("number");
+            if (staffNumber) {
+                const delta = deltas.get(staffNumber);
+                if (delta) {
+                    transposeMusicXmlKey(key, delta.diatonic, delta.chromatic);
+                }
+                continue;
+            }
+
+            const affectedStaves = staves.filter(staff =>
+                !numberedStaffs.has(staff.staffNumber)
+            );
+            if (!affectedStaves.length) continue;
+            const intervals = affectedStaves.map(staff => deltas.get(staff.staffNumber));
+            const sharedInterval = intervals.every(interval =>
+                sameMusicXmlInterval(interval, intervals[0])
+            );
+            if (sharedInterval) {
+                transposeMusicXmlKey(
+                    key,
+                    intervals[0].diatonic,
+                    intervals[0].chromatic
+                );
+                continue;
+            }
+
+            for (const staff of affectedStaves) {
+                const delta = deltas.get(staff.staffNumber);
+                const staffKey = key.cloneNode(true);
+                staffKey.setAttribute("number", staff.staffNumber);
+                transposeMusicXmlKey(staffKey, delta.diatonic, delta.chromatic);
+                attributes.insertBefore(staffKey, key);
+            }
+            key.remove();
+        }
+    }
+
+    function getMusicXmlKeyFifths(attributes, staffNumber) {
+        const keys = getXmlChildren(attributes, "key");
+        const key = keys.find(item => item.getAttribute("number") === staffNumber) ||
+            keys.find(item => !item.hasAttribute("number"));
+        if (!key) return null;
+        const fifths = Number(getXmlChild(key, "fifths")?.textContent);
+        if (!Number.isInteger(fifths) || !keyTonicsByFifths.has(fifths)) {
+            throw new Error("Cannot transpose notes with a non-standard MusicXML key signature.");
+        }
+        return fifths;
+    }
+
+    function transposeMusicXmlNote(note, delta, fifths) {
+        const pitch = getXmlChild(note, "pitch");
+        if (!pitch) return;
+
+        const stepElement = getXmlChild(pitch, "step");
+        const octaveElement = getXmlChild(pitch, "octave");
+        const alterElement = getXmlChild(pitch, "alter");
+        const step = stepElement?.textContent.trim().toUpperCase();
+        const octave = Number(octaveElement?.textContent);
+        const alter = Number(alterElement?.textContent || 0);
+        if (!Number.isFinite(alter)) {
+            throw new Error("Cannot transpose a MusicXML note with an invalid alteration.");
+        }
+        const target = transposeMusicXmlPitch(
+            step,
+            alter,
+            octave,
+            delta.diatonic,
+            delta.chromatic
+        );
+        const keyAlteration = getMusicXmlKeyAlteration(target.step, fifths);
+        if (!accidentalNames.has(target.alter) &&
+            Math.abs(target.alter - keyAlteration) >= 1e-8) {
+            throw new Error("The transposed note requires an unsupported accidental.");
+        }
+
+        stepElement.textContent = target.step;
+        octaveElement.textContent = String(target.octave);
+        setXmlTextChild(
+            pitch,
+            "alter",
+            target.alter === 0 && keyAlteration === 0
+                ? null
+                : String(target.alter),
+            "octave"
+        );
+        const accidental = getXmlChild(note, "accidental");
+        if (accidental) {
+            const accidentalName = accidentalNames.get(target.alter);
+            if (!accidentalName) {
+                throw new Error("The transposed note's accidental is not supported.");
+            }
+            accidental.textContent = accidentalName;
+        }
+    }
+
+    function transposeMusicXmlPart(xmlDocument, parts, staves, deltas) {
+        const keyFifthsByStaff = new Map(staves.map(staff => [staff.staffNumber, 0]));
+        const timewise = xmlDocument.documentElement.localName === "score-timewise";
+
+        for (const part of parts) {
+            const measures = timewise ? [part] : getXmlChildren(part, "measure");
+            for (const measure of measures) {
+                for (const child of Array.from(measure.children)) {
+                    if (child.localName === "attributes") {
+                        transposeMusicXmlKeyAttributes(child, staves, deltas);
+                        for (const staff of staves) {
+                            const delta = deltas.get(staff.staffNumber);
+                            if (!delta || (delta.diatonic === 0 && delta.chromatic === 0)) continue;
+                            const fifths = getMusicXmlKeyFifths(child, staff.staffNumber);
+                            if (fifths !== null) keyFifthsByStaff.set(staff.staffNumber, fifths);
+                        }
+                    } else if (child.localName === "note") {
+                        const staffNumber = getXmlChild(child, "staff")?.textContent.trim() || "1";
+                        const delta = deltas.get(staffNumber);
+                        if (!delta || (delta.diatonic === 0 && delta.chromatic === 0)) continue;
+                        transposeMusicXmlNote(
+                            child,
+                            delta,
+                            keyFifthsByStaff.get(staffNumber) || 0
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     function updateMusicXmlInstrumentConfiguration(xmlDocument, instrumentName, configuration) {
         if (!updateCurrentMusicXml || !updateSetupInstruments) {
             throw new Error("InstrumentActions must be initialized before configuring an instrument.");
@@ -424,6 +740,26 @@
         }
         for (const [partId, staves] of stavesByPart) {
             const parts = getMusicXmlParts(xmlDocument, partId);
+            const partAttributes = parts.flatMap(part =>
+                getMusicXmlPartAttributes(xmlDocument, part)
+            );
+            const deltas = new Map(staves.map(staff => {
+                const current = getMusicXmlStaffTranspose(partAttributes, staff.staffNumber);
+                return [staff.staffNumber, {
+                    diatonic: current.diatonic - staff.transpose.diatonic,
+                    chromatic: normalizeMusicXmlNumber(
+                        current.chromatic - staff.transpose.chromatic
+                    )
+                }];
+            }));
+            if (Array.from(deltas.values()).some(delta =>
+                delta.diatonic !== 0 || delta.chromatic !== 0
+            )) {
+                transposeMusicXmlPart(xmlDocument, parts, staves, deltas);
+            }
+        }
+        for (const [partId, staves] of stavesByPart) {
+            const parts = getMusicXmlParts(xmlDocument, partId);
             for (const staff of staves) {
                 updateMusicXmlClef(
                     xmlDocument,
@@ -480,6 +816,10 @@
         ]));
     }
 
+    function getLyricsVisibilityByVoice() {
+        return Object.fromEntries(lyricsVisibilityByVoice);
+    }
+
     function updateSetupInstrumentData(xmlDocument) {
         if (typeof updateSetupInstruments !== "function") {
             throw new Error("InstrumentActions must be initialized before updating setup instruments.");
@@ -487,7 +827,8 @@
         updateSetupInstruments(
             getMusicXmlInstrumentNames(xmlDocument),
             getMusicXmlVoiceGroups(xmlDocument),
-            getHiddenVoicesByStaff()
+            getHiddenVoicesByStaff(),
+            getLyricsVisibilityByVoice()
         );
     }
 
@@ -1025,6 +1366,10 @@
             const [partId] = JSON.parse(staffKey);
             if (partIds.has(partId)) hiddenVoiceIds.delete(staffKey);
         }
+        for (const voiceKey of lyricsVisibilityByVoice.keys()) {
+            const [partId] = JSON.parse(voiceKey);
+            if (partIds.has(partId)) lyricsVisibilityByVoice.delete(voiceKey);
+        }
 
         const rendered = await updateCurrentMusicXml(
             xmlDocument,
@@ -1071,13 +1416,7 @@
     }
 
     function applyHiddenVoiceVisibility() {
-        if (hiddenVoiceIds.size === 0) return;
-
-        function isVoiceHidden(partId, staffNumber, voiceId) {
-            return hiddenVoiceIds
-                .get(getMusicXmlStaffKey(partId, staffNumber))
-                ?.has(String(voiceId)) || false;
-        }
+        if (hiddenVoiceIds.size === 0 && lyricsVisibilityByVoice.size === 0) return;
 
         function hideLyricWordDashes(graphicalLyricWord) {
             const entries = graphicalLyricWord?.graphicalLyricsEntries || [];
@@ -1163,7 +1502,12 @@
                     const voiceId = sourceNote
                         ? getXmlChild(sourceNote, "voice")?.textContent.trim() || "1"
                         : String(sourceVoiceEntry?.parentVoice?.voiceId || "1");
-                    if (!isVoiceHidden(partId, staffNumber, voiceId)) continue;
+                    if (shouldRenderLyrics(
+                        partId,
+                        staffNumber,
+                        voiceId,
+                        lyric.lyricsEntry?.verseNumber || "1"
+                    )) continue;
 
                     const graphicalLyricWord = lyric.graphicalLyricWord;
                     if (graphicalLyricWord && !hiddenLyricWords.has(graphicalLyricWord)) {
@@ -1213,6 +1557,33 @@
                 if (voices?.size === 0) hiddenVoiceIds.delete(staffKey);
             }
             throw new Error("The partition could not be refreshed after changing voice visibility.");
+        }
+
+        updateSetupInstrumentData(xmlDocument);
+        return true;
+    }
+
+    async function setMusicXmlVoiceLyricsVisibility(partId, staffNumber, voiceId, visibility) {
+        const xmlDocument = getCurrentMusicXmlDocument();
+        if (!xmlDocument) throw new Error("Open a MusicXML file before changing lyric visibility.");
+
+        const voiceKey = getMusicXmlVoiceKey(partId, staffNumber, voiceId);
+        const previousVisibility = lyricsVisibilityByVoice.get(voiceKey) || "all";
+        if (previousVisibility === visibility) return true;
+
+        if (visibility === "all") {
+            lyricsVisibilityByVoice.delete(voiceKey);
+        } else {
+            lyricsVisibilityByVoice.set(voiceKey, visibility);
+        }
+
+        if (!await renderMusicXmlDocument(xmlDocument, true)) {
+            if (previousVisibility === "all") {
+                lyricsVisibilityByVoice.delete(voiceKey);
+            } else {
+                lyricsVisibilityByVoice.set(voiceKey, previousVisibility);
+            }
+            throw new Error("The partition could not be refreshed after changing lyric visibility.");
         }
 
         updateSetupInstrumentData(xmlDocument);
@@ -1307,11 +1678,30 @@
                 hidden
             );
         },
+        shouldRenderLyrics,
+        setVoiceLyricsVisibility(partId, staffNumber, voiceId, visibility) {
+            if (typeof partId !== "string" || !partId.trim() ||
+                typeof staffNumber !== "string" || !staffNumber.trim() ||
+                typeof voiceId !== "string" || !voiceId.trim() ||
+                !["all", "none", "first"].includes(visibility)) {
+                throw new TypeError("InstrumentActions.setVoiceLyricsVisibility requires a part ID, staff number, voice ID, and supported visibility.");
+            }
+            if (!getCurrentMusicXmlDocument) {
+                throw new Error("InstrumentActions must be initialized before changing lyric visibility.");
+            }
+            return setMusicXmlVoiceLyricsVisibility(
+                partId.trim(),
+                staffNumber.trim(),
+                voiceId.trim(),
+                visibility
+            );
+        },
         updateSetupInstrumentData,
         prepareHiddenInstrumentStaves,
         applyHiddenVoiceVisibility,
         resetHiddenVoiceVisibility() {
             hiddenVoiceIds.clear();
+            lyricsVisibilityByVoice.clear();
         }
     });
 })();
