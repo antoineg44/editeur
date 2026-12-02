@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Transposer la partition</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #20232a;
+      background: #fff;
+    }
+
+    body {
+      display: flex;
+      min-height: 100vh;
+      margin: 0;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid #dfe3e8;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 650;
+    }
+
+    main {
+      display: grid;
+      align-content: start;
+      gap: 0.85rem;
+      padding: 1rem;
+    }
+
+    p {
+      margin: 0;
+      line-height: 1.45;
+    }
+
+    label {
+      display: grid;
+      gap: 0.4rem;
+      font-weight: 600;
+    }
+
+    select,
+    button {
+      min-height: 2.5rem;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid #c8d0d9;
+      border-radius: 0.55rem;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f3f5f7;
+    }
+
+    button:focus-visible,
+    select:focus-visible {
+      outline: 3px solid #9cc8ff;
+      outline-offset: 2px;
+    }
+
+    button:disabled,
+    select:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    #apply-transposition {
+      justify-self: start;
+    }
+
+    #transpose-status {
+      min-height: 1.45em;
+      color: #5d6672;
+      font-size: 0.9rem;
+    }
+
+    #transpose-status[data-state="error"] {
+      color: #a12622;
+    }
+
+    #transpose-status[data-state="success"] {
+      color: #246b3d;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Transposer la partition</h1>
+    <button id="close-transposition" type="button">Fermer</button>
+  </header>
+  <main>
+    <p>La transposition s’applique à toutes les parties, aux armures et aux accords depuis la partition originale. Choisir un nouvel intervalle remplace la transposition active.</p>
+    <label for="transposition-interval">
+      Intervalle
+      <select id="transposition-interval" disabled>
+        <option value="-12">-12 demi-tons (octave vers le bas)</option>
+        <option value="-11">-11 demi-tons (septième majeure vers le bas)</option>
+        <option value="-10">-10 demi-tons (septième mineure vers le bas)</option>
+        <option value="-9">-9 demi-tons (sixte majeure vers le bas)</option>
+        <option value="-8">-8 demi-tons (sixte mineure vers le bas)</option>
+        <option value="-7">-7 demi-tons (quinte juste vers le bas)</option>
+        <option value="-6">-6 demi-tons (quinte diminuée vers le bas)</option>
+        <option value="-5">-5 demi-tons (quarte juste vers le bas)</option>
+        <option value="-4">-4 demi-tons (tierce majeure vers le bas)</option>
+        <option value="-3">-3 demi-tons (tierce mineure vers le bas)</option>
+        <option value="-2">-2 demi-tons (seconde majeure vers le bas)</option>
+        <option value="-1">-1 demi-ton (seconde mineure vers le bas)</option>
+        <option value="0" selected>Aucune transposition</option>
+        <option value="1">+1 demi-ton (seconde mineure vers le haut)</option>
+        <option value="2">+2 demi-tons (seconde majeure vers le haut)</option>
+        <option value="3">+3 demi-tons (tierce mineure vers le haut)</option>
+        <option value="4">+4 demi-tons (tierce majeure vers le haut)</option>
+        <option value="5">+5 demi-tons (quarte juste vers le haut)</option>
+        <option value="6">+6 demi-tons (quarte augmentée vers le haut)</option>
+        <option value="7">+7 demi-tons (quinte juste vers le haut)</option>
+        <option value="8">+8 demi-tons (sixte mineure vers le haut)</option>
+        <option value="9">+9 demi-tons (sixte majeure vers le haut)</option>
+        <option value="10">+10 demi-tons (septième mineure vers le haut)</option>
+        <option value="11">+11 demi-tons (septième majeure vers le haut)</option>
+        <option value="12">+12 demi-tons (octave vers le haut)</option>
+      </select>
+    </label>
+    <button id="apply-transposition" type="button" disabled>Transposer</button>
+    <p id="transpose-status" role="status" aria-live="polite">Ouvrez une partition pour la transposer.</p>
+  </main>
+  <script>
+    const intervalSelect = document.getElementById("transposition-interval");
+    const applyButton = document.getElementById("apply-transposition");
+    const status = document.getElementById("transpose-status");
+    let scoreAvailable = false;
+    let isBusy = false;
+
+    function updateControls() {
+      intervalSelect.disabled = !scoreAvailable || isBusy;
+      applyButton.disabled = !scoreAvailable || isBusy;
+    }
+
+    applyButton.addEventListener("click", () => {
+      if (!scoreAvailable || isBusy) return;
+      isBusy = true;
+      status.dataset.state = "";
+      status.textContent = "Transposition en cours…";
+      updateControls();
+      window.parent.postMessage({
+        type: "transpose-score-request",
+        semitones: Number(intervalSelect.value)
+      }, "*");
+    });
+
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || !event.data ||
+          typeof event.data !== "object") return;
+      if (event.data.type === "transpose-state") {
+        scoreAvailable = event.data.available === true;
+        isBusy = event.data.busy === true;
+        if (!isBusy && Number.isInteger(event.data.semitones) &&
+            event.data.semitones >= -12 && event.data.semitones <= 12) {
+          intervalSelect.value = String(event.data.semitones);
+        }
+        if (!scoreAvailable) {
+          status.dataset.state = "";
+          status.textContent = "Ouvrez une partition pour la transposer.";
+        } else if (!isBusy && !status.dataset.state) {
+          status.textContent = "Choisissez un intervalle de transposition.";
+        }
+        updateControls();
+        return;
+      }
+      if (event.data.type === "transpose-result" &&
+          typeof event.data.success === "boolean" &&
+          typeof event.data.message === "string") {
+        isBusy = false;
+        status.dataset.state = event.data.success ? "success" : "error";
+        status.textContent = event.data.message;
+        updateControls();
+      }
+    });
+
+    document.getElementById("close-transposition").addEventListener("click", () => {
+      window.parent.postMessage({ type: "close-viewer-dialog" }, "*");
+    });
+
+    window.parent.postMessage({ type: "transpose-dialog-ready" }, "*");
+  </script>
+</body>
+</html>
