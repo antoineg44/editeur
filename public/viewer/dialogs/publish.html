@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Exporter la partition en PDF</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #20232a;
+      background: #fff;
+    }
+
+    body {
+      display: flex;
+      min-height: 100vh;
+      margin: 0;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid #dfe3e8;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 650;
+    }
+
+    main {
+      display: grid;
+      align-content: start;
+      gap: 0.85rem;
+      padding: 1rem;
+    }
+
+    p {
+      margin: 0;
+      line-height: 1.45;
+    }
+
+    button {
+      min-height: 2.5rem;
+      justify-self: start;
+      padding: 0.55rem 0.75rem;
+      border: 1px solid #c8d0d9;
+      border-radius: 0.55rem;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f3f5f7;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #9cc8ff;
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    #publish-status {
+      min-height: 1.45em;
+      color: #5d6672;
+      font-size: 0.9rem;
+    }
+
+    #publish-status[data-state="error"] {
+      color: #a12622;
+    }
+
+    #publish-status[data-state="success"] {
+      color: #246b3d;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Exporter la partition en PDF</h1>
+    <button id="close-publish" type="button">Fermer</button>
+  </header>
+  <main>
+    <p id="score-summary">Ouvrez une partition MusicXML pour préparer le PDF.</p>
+    <p>Les instruments et les voix masqués ne seront pas inclus. Dans la fenêtre d’impression, choisissez « Enregistrer au format PDF ».</p>
+    <button id="export-pdf" type="button" disabled>Exporter en PDF</button>
+    <p id="publish-status" role="status" aria-live="polite"></p>
+  </main>
+  <script>
+    const exportButton = document.getElementById("export-pdf");
+    const summary = document.getElementById("score-summary");
+    const status = document.getElementById("publish-status");
+    let scoreAvailable = false;
+    let isExporting = false;
+
+    exportButton.addEventListener("click", () => {
+      if (!scoreAvailable || isExporting) return;
+      const printWindow = window.open("about:blank", "_blank");
+      if (!printWindow) {
+        status.dataset.state = "error";
+        status.textContent = "La fenêtre d’impression a été bloquée. Autorisez les fenêtres contextuelles puis réessayez.";
+        return;
+      }
+
+      window.__viewerPdfExportWindow = printWindow;
+      isExporting = true;
+      exportButton.disabled = true;
+      status.dataset.state = "";
+      status.textContent = "Préparation de la fenêtre d’impression…";
+      window.parent.postMessage({ type: "publish-export-request" }, "*");
+    });
+
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || !event.data ||
+          typeof event.data !== "object") return;
+
+      if (event.data.type === "publish-score-state" &&
+          typeof event.data.available === "boolean" &&
+          Number.isInteger(event.data.pageCount)) {
+        scoreAvailable = event.data.available;
+        summary.textContent = scoreAvailable
+          ? `${event.data.pageCount} page${event.data.pageCount === 1 ? "" : "s"} prête${event.data.pageCount === 1 ? "" : "s"} pour l’export.`
+          : "Ouvrez une partition MusicXML avec des éléments visibles pour préparer le PDF.";
+        exportButton.disabled = !scoreAvailable || isExporting;
+        return;
+      }
+
+      if (event.data.type === "publish-export-status" &&
+          typeof event.data.state === "string" &&
+          typeof event.data.message === "string") {
+        isExporting = false;
+        status.dataset.state = event.data.state;
+        status.textContent = event.data.message;
+        exportButton.disabled = !scoreAvailable;
+      }
+    });
+
+    document.getElementById("close-publish").addEventListener("click", () => {
+      window.parent.postMessage({ type: "close-viewer-dialog" }, "*");
+    });
+
+    window.parent.postMessage({ type: "publish-dialog-ready" }, "*");
+  </script>
+</body>
+</html>
