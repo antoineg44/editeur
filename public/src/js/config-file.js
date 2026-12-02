@@ -3,6 +3,20 @@
 (() => {
     let initialized = false;
     let updateQueue = Promise.resolve();
+    let engraveSettingsFrame = null;
+
+    const DEFAULT_PAGE_SETTINGS = Object.freeze({
+        scalingMillimeters: "6.7733",
+        scalingTenths: "40",
+        pageHeight: "1780",
+        pageWidth: "1435",
+        leftMargin: "80",
+        rightMargin: "80",
+        topMargin: "80",
+        bottomMargin: "80",
+        lyricFontFamily: "Sans Serif",
+        lyricFontSize: "10"
+    });
 
     function getXmlChildren(parent, name) {
         return parent
@@ -83,6 +97,32 @@
             lyricist: getCreatorValues(identification, "lyricist"),
             arranger: getCreatorValues(identification, "arranger"),
             copyright: copyright.join("\n")
+        };
+    }
+
+    function readPageSettings(xmlDocument) {
+        const defaults = getXmlChild(xmlDocument.documentElement, "defaults");
+        const scaling = getXmlChild(defaults, "scaling");
+        const pageLayout = getXmlChild(defaults, "page-layout");
+        const pageMargins = getXmlChildren(pageLayout, "page-margins");
+        const margins = pageMargins.find(element => element.getAttribute("type") === "both") ||
+            pageMargins.find(element => element.getAttribute("type") === "odd") ||
+            pageMargins[0];
+        const lyricFont = getXmlChild(defaults, "lyric-font");
+        const readValue = (parent, name, fallback) =>
+            getXmlChild(parent, name)?.textContent.trim() || fallback;
+
+        return {
+            scalingMillimeters: readValue(scaling, "millimeters", DEFAULT_PAGE_SETTINGS.scalingMillimeters),
+            scalingTenths: readValue(scaling, "tenths", DEFAULT_PAGE_SETTINGS.scalingTenths),
+            pageHeight: readValue(pageLayout, "page-height", DEFAULT_PAGE_SETTINGS.pageHeight),
+            pageWidth: readValue(pageLayout, "page-width", DEFAULT_PAGE_SETTINGS.pageWidth),
+            leftMargin: readValue(margins, "left-margin", DEFAULT_PAGE_SETTINGS.leftMargin),
+            rightMargin: readValue(margins, "right-margin", DEFAULT_PAGE_SETTINGS.rightMargin),
+            topMargin: readValue(margins, "top-margin", DEFAULT_PAGE_SETTINGS.topMargin),
+            bottomMargin: readValue(margins, "bottom-margin", DEFAULT_PAGE_SETTINGS.bottomMargin),
+            lyricFontFamily: lyricFont?.getAttribute("font-family") || DEFAULT_PAGE_SETTINGS.lyricFontFamily,
+            lyricFontSize: lyricFont?.getAttribute("font-size") || DEFAULT_PAGE_SETTINGS.lyricFontSize
         };
     }
 
@@ -361,6 +401,121 @@
         }, "*");
     }
 
+    function sendPageSettings(engraveFrame) {
+        const xmlDocument = window.PartitionClick.getMusicXmlDocument();
+        engraveFrame.contentWindow.postMessage({
+            channel: "viritura-index-new",
+            type: "layout-defaults-state",
+            available: Boolean(xmlDocument),
+            ...(xmlDocument ? readPageSettings(xmlDocument) : DEFAULT_PAGE_SETTINGS)
+        }, "*");
+    }
+
+    function refreshPageSettings() {
+        if (engraveSettingsFrame) sendPageSettings(engraveSettingsFrame);
+    }
+
+    function normalizeLayoutSettings(message) {
+        const normalizeNumber = (value, label, allowZero = false) => {
+            if (typeof value !== "string" || !value.trim()) {
+                throw new TypeError(`${label} must be a number.`);
+            }
+            const number = Number(value);
+            if (!Number.isFinite(number) || number < 0 || (!allowZero && number === 0)) {
+                throw new TypeError(`${label} must be ${allowZero ? "non-negative" : "greater than zero"}.`);
+            }
+            return String(number);
+        };
+        const lyricFontFamily = message.lyricFontFamily.trim();
+        if (!lyricFontFamily) {
+            throw new TypeError("Lyric font family cannot be empty.");
+        }
+
+        return {
+            scalingMillimeters: normalizeNumber(message.scalingMillimeters, "Scaling millimeters"),
+            scalingTenths: normalizeNumber(message.scalingTenths, "Scaling tenths"),
+            pageHeight: normalizeNumber(message.pageHeight, "Page height"),
+            pageWidth: normalizeNumber(message.pageWidth, "Page width"),
+            leftMargin: normalizeNumber(message.leftMargin, "Left margin", true),
+            rightMargin: normalizeNumber(message.rightMargin, "Right margin", true),
+            topMargin: normalizeNumber(message.topMargin, "Top margin", true),
+            bottomMargin: normalizeNumber(message.bottomMargin, "Bottom margin", true),
+            lyricFontFamily,
+            lyricFontSize: normalizeNumber(message.lyricFontSize, "Lyric font size")
+        };
+    }
+
+    function applyPageSettings(xmlDocument, settings) {
+        const defaults = ensureXmlChild(xmlDocument.documentElement, "defaults", ["credit", "part-list"]);
+        const scaling = ensureXmlChild(defaults, "scaling", [
+            "page-layout", "system-layout", "staff-layout", "appearance",
+            "music-font", "word-font", "lyric-font", "lyric-language"
+        ]);
+        setSingleValue(scaling, "millimeters", settings.scalingMillimeters, ["tenths"]);
+        setSingleValue(scaling, "tenths", settings.scalingTenths, []);
+
+        const pageLayout = ensureXmlChild(defaults, "page-layout", [
+            "system-layout", "staff-layout", "appearance",
+            "music-font", "word-font", "lyric-font", "lyric-language"
+        ]);
+        setSingleValue(pageLayout, "page-height", settings.pageHeight, ["page-width", "page-margins"]);
+        setSingleValue(pageLayout, "page-width", settings.pageWidth, ["page-margins"]);
+        getXmlChildren(pageLayout, "page-margins").forEach(element => element.remove());
+        const margins = createXmlElement(pageLayout, "page-margins");
+        margins.setAttribute("type", "both");
+        for (const [name, value] of [
+            ["left-margin", settings.leftMargin],
+            ["right-margin", settings.rightMargin],
+            ["top-margin", settings.topMargin],
+            ["bottom-margin", settings.bottomMargin]
+        ]) {
+            const margin = createXmlElement(margins, name);
+            margin.textContent = value;
+            margins.appendChild(margin);
+        }
+        pageLayout.appendChild(margins);
+
+        const lyricFont = ensureXmlChild(defaults, "lyric-font", ["lyric-language"]);
+        lyricFont.setAttribute("font-family", settings.lyricFontFamily);
+        lyricFont.setAttribute("font-size", settings.lyricFontSize);
+        getXmlChildren(defaults, "lyric-font").slice(1).forEach(element => element.remove());
+    }
+
+    function applyPageSettingsUpdate(engraveFrame, message) {
+        const reply = (success, status) => engraveFrame.contentWindow.postMessage({
+            channel: "viritura-index-new",
+            type: "layout-defaults-update-result",
+            success,
+            message: status
+        }, "*");
+
+        const update = async () => {
+            const currentDocument = window.PartitionClick.getMusicXmlDocument();
+            if (!currentDocument) {
+                reply(false, "Open a MusicXML file before editing page settings.");
+                return;
+            }
+
+            try {
+                const settings = normalizeLayoutSettings(message);
+                const xmlDocument = currentDocument.cloneNode(true);
+                applyPageSettings(xmlDocument, settings);
+                const rendered = await window.FileActions.updateMusicXml(
+                    xmlDocument,
+                    "Updated MusicXML page layout"
+                );
+                if (!rendered) {
+                    throw new Error("The updated score could not be rendered.");
+                }
+                reply(true, "MusicXML and score updated.");
+            } catch (error) {
+                console.error("Could not update MusicXML page settings.", error);
+                reply(false, `Could not update page settings: ${error.message}`);
+            }
+        };
+        updateQueue = updateQueue.then(update, update);
+    }
+
     function applySetupProjectMetadata(setupFrame, message) {
         const reply = (success, status) => setupFrame.contentWindow.postMessage({
             channel: "viritura-index-new",
@@ -393,11 +548,13 @@
         updateQueue = updateQueue.then(update, update);
     }
 
-    function initialize(setupFrame) {
+    function initialize(setupFrame, engraveFrame) {
         if (initialized) return;
-        if (!(setupFrame instanceof HTMLIFrameElement)) {
-            throw new TypeError("ConfigFileActions requires the setup screen iframe.");
+        if (!(setupFrame instanceof HTMLIFrameElement) ||
+            !(engraveFrame instanceof HTMLIFrameElement)) {
+            throw new TypeError("ConfigFileActions requires the setup and engraving screen iframes.");
         }
+        engraveSettingsFrame = engraveFrame;
 
         window.ButtonActionList.addMessages(window, "viritura-index-new", [
             {
@@ -410,6 +567,28 @@
                 source: setupFrame.contentWindow,
                 types: { field: "string", value: "string" },
                 handler: "updateProjectMetadata"
+            },
+            {
+                message: "layout-defaults-request",
+                source: engraveFrame.contentWindow,
+                handler: "requestPageSettings"
+            },
+            {
+                message: "layout-defaults-update",
+                source: engraveFrame.contentWindow,
+                types: {
+                    scalingMillimeters: "string",
+                    scalingTenths: "string",
+                    pageHeight: "string",
+                    pageWidth: "string",
+                    leftMargin: "string",
+                    rightMargin: "string",
+                    topMargin: "string",
+                    bottomMargin: "string",
+                    lyricFontFamily: "string",
+                    lyricFontSize: "string"
+                },
+                handler: "updatePageSettings"
             }
         ], {
             requestProjectMetadata() {
@@ -417,10 +596,20 @@
             },
             updateProjectMetadata(event, message) {
                 applySetupProjectMetadata(setupFrame, message);
+            },
+            requestPageSettings() {
+                sendPageSettings(engraveFrame);
+            },
+            updatePageSettings(event, message) {
+                applyPageSettingsUpdate(engraveFrame, message);
             }
         });
         initialized = true;
     }
 
-    window.ConfigFileActions = Object.freeze({ initialize, prepareScoreCredits });
+    window.ConfigFileActions = Object.freeze({
+        initialize,
+        prepareScoreCredits,
+        refreshPageSettings
+    });
 })();
