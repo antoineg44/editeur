@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Menu du lecteur</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #20232a;
+      background: #fff;
+    }
+
+    body {
+      margin: 0;
+    }
+
+    main {
+      padding: 1rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 650;
+    }
+
+    nav {
+      display: grid;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+
+    .menu-item {
+      padding: 0.65rem 0.75rem;
+      border: 1px solid #dfe3e8;
+      border-radius: 0.5rem;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .menu-item:hover {
+      background: #f3f5f7;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Menu du lecteur</h1>
+    <nav aria-label="Menu principal">
+      <button class="menu-item" id="display-menu-item" type="button">Affichage</button>
+      <button class="menu-item" id="transpose-menu-item" type="button">Transposer</button>
+      <button class="menu-item" id="play-menu-item" type="button">Lecture</button>
+      <button class="menu-item" id="publish-menu-item" type="button">Exporter en PDF</button>
+    </nav>
+  </main>
+  <script>
+    document.getElementById("display-menu-item").addEventListener("click", () => {
+      window.parent.postMessage({ type: "open-viewer-dialog", dialog: "affichage" }, "*");
+    });
+    document.getElementById("transpose-menu-item").addEventListener("click", () => {
+      window.parent.postMessage({ type: "open-viewer-dialog", dialog: "transpose" }, "*");
+    });
+    document.getElementById("play-menu-item").addEventListener("click", () => {
+      window.parent.postMessage({ type: "open-viewer-dialog", dialog: "play" }, "*");
+    });
+    document.getElementById("publish-menu-item").addEventListener("click", () => {
+      window.parent.postMessage({ type: "open-viewer-dialog", dialog: "publish" }, "*");
+    });
+  </script>
+</body>
+</html>
