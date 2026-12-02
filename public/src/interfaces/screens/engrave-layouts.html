@@ -10,6 +10,72 @@
     <link rel="stylesheet" href="../../assets/navigation.css">
     <script src="../../assets/button-action-list.js"></script>
     <script defer src="../../assets/local-frame.js"></script>
+    <style>
+        .musicxml-layout-settings {
+            display: grid;
+            align-content: start;
+            gap: var(--space-3);
+            padding: var(--space-4);
+        }
+
+        .musicxml-layout-scroll {
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        .musicxml-layout-settings p {
+            color: var(--text-muted);
+        }
+
+        .musicxml-layout-settings fieldset {
+            display: grid;
+            gap: var(--space-3);
+            min-width: 0;
+            padding: var(--space-3);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+        }
+
+        .musicxml-layout-settings legend {
+            padding: 0 var(--space-1);
+            font-weight: 600;
+        }
+
+        .musicxml-layout-settings .setting-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+            gap: var(--space-3);
+        }
+
+        .musicxml-layout-settings label {
+            display: grid;
+            gap: var(--space-1);
+            color: var(--text-muted);
+        }
+
+        .musicxml-layout-settings input {
+            width: 100%;
+            min-width: 0;
+            min-height: 2rem;
+            padding: 0 var(--space-2);
+            border: 1px solid var(--border-input);
+            border-radius: var(--radius-sm);
+            background: var(--surface-input);
+            color: var(--text);
+        }
+
+        .musicxml-layout-settings button {
+            justify-self: start;
+        }
+
+        #layout-settings-status[data-state="error"] {
+            color: var(--error);
+        }
+
+        [data-ui="legacy-layout-controls"] {
+            display: none !important;
+        }
+    </style>
 </head>
 
 <body>
@@ -54,8 +120,59 @@
             </button>
         </div>
         <div class="_tabContent_qi46t_131" role="tabpanel">
-            <div class="viritura-scroll _layouts_6o4ds_8">
-                <section class="_selection_6o4ds_16">
+            <div class="viritura-scroll _layouts_6o4ds_8 musicxml-layout-scroll">
+                <section class="_selection_6o4ds_16 musicxml-layout-settings" data-ui="musicxml-layout-controls">
+                    <p>These values are read from the MusicXML defaults. Page size and margins use tenths.</p>
+                    <form id="layout-settings-form">
+                        <fieldset>
+                            <legend>Scaling</legend>
+                            <div class="setting-grid">
+                                <label for="layout-scaling-millimeters">Millimeters
+                                    <input id="layout-scaling-millimeters" type="number" min="0.001" step="any" required disabled>
+                                </label>
+                                <label for="layout-scaling-tenths">Tenths
+                                    <input id="layout-scaling-tenths" type="number" min="0.001" step="any" required disabled>
+                                </label>
+                            </div>
+                        </fieldset>
+                        <fieldset>
+                            <legend>Page layout</legend>
+                            <div class="setting-grid">
+                                <label for="layout-page-height">Page height (tenths)
+                                    <input id="layout-page-height" type="number" min="0.001" step="any" required disabled>
+                                </label>
+                                <label for="layout-page-width">Page width (tenths)
+                                    <input id="layout-page-width" type="number" min="0.001" step="any" required disabled>
+                                </label>
+                                <label for="layout-margin-left">Left margin (tenths)
+                                    <input id="layout-margin-left" type="number" min="0" step="any" required disabled>
+                                </label>
+                                <label for="layout-margin-right">Right margin (tenths)
+                                    <input id="layout-margin-right" type="number" min="0" step="any" required disabled>
+                                </label>
+                                <label for="layout-margin-top">Top margin (tenths)
+                                    <input id="layout-margin-top" type="number" min="0" step="any" required disabled>
+                                </label>
+                                <label for="layout-margin-bottom">Bottom margin (tenths)
+                                    <input id="layout-margin-bottom" type="number" min="0" step="any" required disabled>
+                                </label>
+                            </div>
+                        </fieldset>
+                        <fieldset>
+                            <legend>Lyrics</legend>
+                            <div class="setting-grid">
+                                <label for="layout-lyric-font-family">Font family
+                                    <input id="layout-lyric-font-family" type="text" required disabled>
+                                </label>
+                                <label for="layout-lyric-font-size">Font size
+                                    <input id="layout-lyric-font-size" type="number" min="0.001" step="any" required disabled>
+                                </label>
+                            </div>
+                        </fieldset>
+                    </form>
+                    <p id="layout-settings-status" role="status" aria-live="polite">Open a MusicXML score to edit page settings.</p>
+                </section>
+                <section class="_selection_6o4ds_16" data-ui="legacy-layout-controls">
                     <div class="_embedded_1u9vf_18">
                         <div class="viritura-scroll _form_1u9vf_11">
                             <section class="_breakManagement_6o4ds_23" aria-label="Forced breaks">
@@ -306,6 +423,89 @@
     </aside>
 
   <script>
+    (() => {
+      const fieldNames = {
+        scalingMillimeters: "layout-scaling-millimeters",
+        scalingTenths: "layout-scaling-tenths",
+        pageHeight: "layout-page-height",
+        pageWidth: "layout-page-width",
+        leftMargin: "layout-margin-left",
+        rightMargin: "layout-margin-right",
+        topMargin: "layout-margin-top",
+        bottomMargin: "layout-margin-bottom",
+        lyricFontFamily: "layout-lyric-font-family",
+        lyricFontSize: "layout-lyric-font-size"
+      };
+      const fields = Object.fromEntries(Object.entries(fieldNames).map(([name, id]) => [
+        name,
+        document.getElementById(id)
+      ]));
+      const form = document.getElementById("layout-settings-form");
+      const status = document.getElementById("layout-settings-status");
+      let scoreAvailable = false;
+      let isSaving = false;
+
+      function updateControls() {
+        Object.values(fields).forEach(field => {
+          field.disabled = !scoreAvailable || isSaving;
+        });
+      }
+
+      function renderSettings(message) {
+        scoreAvailable = message.available === true;
+        for (const [name, field] of Object.entries(fields)) {
+          if (typeof message[name] === "string") field.value = message[name];
+        }
+        status.dataset.state = "";
+        status.textContent = scoreAvailable
+          ? "Changes are saved automatically to the MusicXML file and score."
+          : "Open a MusicXML score to edit page settings.";
+        updateControls();
+      }
+
+      window.addEventListener("message", event => {
+        if (event.source !== window.parent || !event.data ||
+            event.data.channel !== "viritura-index-new") return;
+        if (event.data.type === "layout-defaults-state" &&
+            typeof event.data.available === "boolean") {
+          renderSettings(event.data);
+          return;
+        }
+        if (event.data.type === "layout-defaults-update-result" &&
+            typeof event.data.success === "boolean" &&
+            typeof event.data.message === "string") {
+          isSaving = false;
+          status.dataset.state = event.data.success ? "success" : "error";
+          status.textContent = event.data.message;
+          updateControls();
+        }
+      });
+
+      form.addEventListener("change", () => {
+        if (!scoreAvailable || isSaving) return;
+        if (!form.reportValidity()) return;
+
+        isSaving = true;
+        status.dataset.state = "";
+        status.textContent = "Saving changes to the MusicXML file and score…";
+        updateControls();
+        const settings = Object.fromEntries(Object.entries(fields).map(([name, field]) => [
+          name,
+          field.value
+        ]));
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "layout-defaults-update",
+          ...settings
+        }, "*");
+      });
+
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "layout-defaults-request"
+      }, "*");
+    })();
+
     window.ButtonActionList.add(document, "click", "Navigate engrave tabs", event => {
       if (!(event.target instanceof Element)) return;
       const tab = event.target.closest('button[role="tab"][data-ui]');
