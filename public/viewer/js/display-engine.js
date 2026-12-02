@@ -95,6 +95,7 @@
     let dialogLoaded = false;
     let hiddenVoices = new Map();
     let lyricsVisibility = new Map();
+    let hideScoreForEmptyVisibleMeasures = false;
 
     function getStaffKey(partId, staffNumber) {
       return JSON.stringify([partId, String(staffNumber)]);
@@ -156,6 +157,162 @@
       postState();
     }
 
+    function hasVisibleNotes(parts) {
+      for (const { measure, partId } of parts) {
+        for (const note of getXmlDescendants(measure, "note")) {
+          if (getXmlChild(note, "rest")) continue;
+          const staffNumber = getXmlChild(note, "staff")?.textContent.trim() || "1";
+          const voiceId = getXmlChild(note, "voice")?.textContent.trim() || "1";
+          if (!isVoiceHidden(partId, staffNumber, voiceId)) return true;
+        }
+      }
+      return false;
+    }
+
+    function getInitialAttributes(measure) {
+      for (const child of Array.from(measure.children)) {
+        if (child.localName === "attributes") return child;
+        if (["note", "backup", "forward"].includes(child.localName)) return null;
+      }
+      return null;
+    }
+
+    function createInitialAttributes(measure) {
+      const qualifiedName = measure.prefix ? `${measure.prefix}:attributes` : "attributes";
+      const attributes = measure.namespaceURI
+        ? measure.ownerDocument.createElementNS(measure.namespaceURI, qualifiedName)
+        : measure.ownerDocument.createElement(qualifiedName);
+      const firstNonPrint = Array.from(measure.children)
+        .find(child => child.localName !== "print");
+      measure.insertBefore(attributes, firstNonPrint || null);
+      return attributes;
+    }
+
+    function insertKeySignatures(attributes, keySignatures) {
+      const keyFollowingElements = new Set([
+        "time",
+        "staves",
+        "part-symbol",
+        "instruments",
+        "clef",
+        "staff-details",
+        "transpose",
+        "directive",
+        "measure-style"
+      ]);
+      const insertBefore = Array.from(attributes.children).find(child =>
+        child.localName === "key" || keyFollowingElements.has(child.localName)
+      ) || null;
+      for (const key of keySignatures.values()) {
+        attributes.insertBefore(key.cloneNode(true), insertBefore);
+      }
+    }
+
+    function carryKeySignaturesToNextVisibleMeasure(measureEntries, removedIndexes) {
+      const pendingKeySignatures = new Map();
+      for (const { index, measure } of measureEntries) {
+        const keySignatures = getXmlChildren(measure, "attributes")
+          .flatMap(attributes => getXmlChildren(attributes, "key"));
+        if (removedIndexes.has(index)) {
+          keySignatures.forEach(key => {
+            const staffNumber = key.getAttribute("number");
+            if (staffNumber) {
+              pendingKeySignatures.set(staffNumber, key.cloneNode(true));
+            } else {
+              pendingKeySignatures.clear();
+              pendingKeySignatures.set("", key.cloneNode(true));
+            }
+          });
+          continue;
+        }
+        if (pendingKeySignatures.size === 0) continue;
+
+        const attributes = getInitialAttributes(measure);
+        getXmlChildren(attributes, "key").forEach(key => {
+          const staffNumber = key.getAttribute("number");
+          if (staffNumber) pendingKeySignatures.delete(staffNumber);
+          else pendingKeySignatures.clear();
+        });
+        if (pendingKeySignatures.size > 0) {
+          insertKeySignatures(
+            attributes || createInitialAttributes(measure),
+            pendingKeySignatures
+          );
+        }
+        pendingKeySignatures.clear();
+      }
+    }
+
+    function createRenderDocument(xmlDocument) {
+      hideScoreForEmptyVisibleMeasures = false;
+      if (!xmlDocument || hiddenVoices.size === 0) return xmlDocument;
+
+      const renderDocument = xmlDocument.cloneNode(true);
+      const root = renderDocument.documentElement;
+      if (root.localName === "score-timewise") {
+        const measures = getXmlChildren(root, "measure");
+        const emptyVisibleIndexes = new Set();
+        measures.forEach((measure, index) => {
+          const parts = getXmlChildren(measure, "part").map(part => ({
+            measure: part,
+            partId: part.getAttribute("id")
+          }));
+          if (!hasVisibleNotes(parts)) emptyVisibleIndexes.add(index);
+        });
+        if (measures.length > 0 && emptyVisibleIndexes.size === measures.length) {
+          hideScoreForEmptyVisibleMeasures = true;
+        } else {
+          const partMeasures = new Map();
+          measures.forEach((measure, index) => {
+            getXmlChildren(measure, "part").forEach(part => {
+              const partId = part.getAttribute("id");
+              if (!partId) return;
+              let entries = partMeasures.get(partId);
+              if (!entries) {
+                entries = [];
+                partMeasures.set(partId, entries);
+              }
+              entries.push({ index, measure: part });
+            });
+          });
+          partMeasures.forEach(entries =>
+            carryKeySignaturesToNextVisibleMeasure(entries, emptyVisibleIndexes)
+          );
+          emptyVisibleIndexes.forEach(index => measures[index].remove());
+        }
+        return renderDocument;
+      }
+
+      const parts = getXmlChildren(root, "part").map(part => ({
+        part,
+        measures: getXmlChildren(part, "measure")
+      }));
+      const measureCount = Math.max(0, ...parts.map(item => item.measures.length));
+      const emptyVisibleIndexes = [];
+      for (let index = 0; index < measureCount; index++) {
+        const measureParts = parts.flatMap(({ measures, part }) =>
+          measures[index] ? [{
+            measure: measures[index],
+            partId: part.getAttribute("id")
+          }] : []
+        );
+        if (!hasVisibleNotes(measureParts)) emptyVisibleIndexes.push(index);
+      }
+      if (measureCount > 0 && emptyVisibleIndexes.length === measureCount) {
+        hideScoreForEmptyVisibleMeasures = true;
+      } else {
+        const removedIndexes = new Set(emptyVisibleIndexes);
+        for (const { measures } of parts) {
+          carryKeySignaturesToNextVisibleMeasure(
+            measures.map((measure, index) => ({ index, measure })),
+            removedIndexes
+          );
+          removedIndexes.forEach(index => measures[index]?.remove());
+        }
+      }
+      return renderDocument;
+    }
+
     function prepareHiddenDisplayStaves() {
       const fullyHiddenStaves = new Set();
       instruments.forEach(instrument => {
@@ -177,15 +334,17 @@
         getStaffKey(staff.parentInstrument?.idString, staff.id || "1")
       ));
       const hideEntireScore = staffs.length > 0 && hiddenStaffs.length === staffs.length;
+      const hideScore = hideEntireScore || hideScoreForEmptyVisibleMeasures;
+      hideScoreForEmptyVisibleMeasures = false;
 
       staffs.forEach(staff => {
         const staffKey = getStaffKey(
           staff.parentInstrument?.idString,
           staff.id || "1"
         );
-        staff.Visible = hideEntireScore || !fullyHiddenStaves.has(staffKey);
+        staff.Visible = hideScore || !fullyHiddenStaves.has(staffKey);
       });
-      return hideEntireScore;
+      return hideScore;
     }
 
     function getXmlPartAncestor(element) {
@@ -383,6 +542,7 @@
 
     return Object.freeze({
       applyHiddenVoices: applyHiddenDisplayVoices,
+      createRenderDocument,
       handleMessage,
       postState,
       prepareHiddenStaves: prepareHiddenDisplayStaves,
