@@ -1002,11 +1002,11 @@
           currentXmlDocument;
         await osmd.load(renderDocument);
         const engravingRules = osmd.EngravingRules;
-        engravingRules.PageLeftMargin = 5;
-        engravingRules.PageRightMargin = 5;
-        engravingRules.PageTopMargin = 5;
-        engravingRules.PageTopMarginNarrow = 5;
-        engravingRules.PageBottomMargin = 5;
+        engravingRules.PageLeftMargin = 1;
+        engravingRules.PageRightMargin = 1;
+        engravingRules.PageTopMargin = 1;
+        engravingRules.PageTopMarginNarrow = 1;
+        engravingRules.PageBottomMargin = 1;
         scoreElement.querySelectorAll("svg").forEach(svg => svg.remove());
         const hideEntireScore = displayController?.prepareHiddenStaves() || false;
         const scoreRender = waitForScoreRender();
