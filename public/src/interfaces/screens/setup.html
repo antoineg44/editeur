@@ -46,6 +46,26 @@
     .instrument-drag-handle:active {
       cursor: grabbing;
     }
+
+    .voice-lyrics-control {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .voice-lyrics-control select {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 2rem;
+      padding: 0.3rem 0.45rem;
+      color: var(--text, #222);
+      background: var(--input, #fff);
+      border: 1px solid var(--border, #aaa);
+      border-radius: 0.35rem;
+      font: inherit;
+    }
   </style>
 </head>
 
@@ -155,16 +175,23 @@
       return JSON.stringify([partId, String(staffNumber)]);
     }
 
-    function renderVoiceRows(voiceList, instrumentName, staff, hiddenVoices, multipleStaves) {
+    function getVoiceKey(partId, staffNumber, voiceId) {
+      return JSON.stringify([partId, String(staffNumber), String(voiceId)]);
+    }
+
+    function renderVoiceRows(voiceList, instrumentName, staff, hiddenVoices, lyricsVisibility, multipleStaves) {
       voiceList.replaceChildren();
       staff.voices.forEach(voiceId => {
         const row = document.createElement("div");
         row.setAttribute("role", "listitem");
         row.dataset.voiceId = voiceId;
-        row.style.cssText = "display: flex; align-items: center; justify-content: space-between; padding-inline-start: 1.5rem;";
+        row.style.cssText = "display: flex; flex-direction: column; gap: 0.35rem; padding-inline-start: 1.5rem;";
 
         const label = document.createElement("span");
         label.textContent = `Voice ${voiceId}`;
+
+        const voiceHeader = document.createElement("div");
+        voiceHeader.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;";
 
         const hidden = hiddenVoices.includes(voiceId);
         const visibilityButton = document.createElement("button");
@@ -183,12 +210,44 @@
         );
         visibilityButton.textContent = hidden ? "Show" : "Hide";
 
-        row.append(label, visibilityButton);
+        voiceHeader.append(label, visibilityButton);
+        row.appendChild(voiceHeader);
+
+        if (staff.lyricVoices.includes(voiceId)) {
+          const lyricsControl = document.createElement("label");
+          lyricsControl.className = "voice-lyrics-control";
+          lyricsControl.textContent = "Lyrics";
+
+          const lyricsSelect = document.createElement("select");
+          lyricsSelect.dataset.voiceLyricsVisibility = "true";
+          lyricsSelect.dataset.instrumentName = instrumentName;
+          lyricsSelect.dataset.partId = staff.partId;
+          lyricsSelect.dataset.staffNumber = staff.staffNumber;
+          lyricsSelect.dataset.voiceId = voiceId;
+          lyricsSelect.setAttribute(
+            "aria-label",
+            `Lyrics visibility for voice ${voiceId}${staffLabel} in ${instrumentName}`
+          );
+          [
+            ["all", "All lines visible"],
+            ["none", "Hidden"],
+            ["first", "First line only"]
+          ].forEach(([value, optionLabel]) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = optionLabel;
+            lyricsSelect.appendChild(option);
+          });
+          lyricsSelect.value = lyricsVisibility[getVoiceKey(staff.partId, staff.staffNumber, voiceId)] || "all";
+          lyricsControl.appendChild(lyricsSelect);
+          row.appendChild(lyricsControl);
+        }
+
         voiceList.append(row);
       });
     }
 
-    function renderInstrumentVoices(voiceList, instrumentName, staves, hiddenVoices) {
+    function renderInstrumentVoices(voiceList, instrumentName, staves, hiddenVoices, lyricsVisibility) {
       voiceList.replaceChildren();
       const multipleStaves = staves.length > 1;
       staves.forEach(staff => {
@@ -212,12 +271,13 @@
           instrumentName,
           staff,
           hiddenVoices[getStaffKey(staff.partId, staff.staffNumber)] || [],
+          lyricsVisibility,
           multipleStaves
         );
       });
     }
 
-    function renderInstruments(instruments, voicesByInstrument, hiddenVoices) {
+    function renderInstruments(instruments, voicesByInstrument, hiddenVoices, lyricsVisibility) {
       instrumentsList.replaceChildren();
       const groups = new Map();
       instruments.forEach(name => {
@@ -259,7 +319,8 @@
           voiceList,
           name,
           staves,
-          hiddenVoices
+          hiddenVoices,
+          lyricsVisibility
         );
         if (displayedStaffCount > 1) {
           disclosure.setAttribute("aria-label", `${name}, ${displayedStaffCount} staves`);
@@ -425,6 +486,20 @@
       }, "*");
     });
 
+    window.ButtonActionList.add(document, "change", "Change voice lyrics visibility", event => {
+      if (!(event.target instanceof Element)) return;
+      const select = event.target.closest("select[data-voice-lyrics-visibility]");
+      if (!select) return;
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "setup-voice-lyrics-visibility",
+        partId: select.dataset.partId,
+        staffNumber: select.dataset.staffNumber,
+        voiceId: select.dataset.voiceId,
+        visibility: select.value
+      }, "*");
+    });
+
     window.ButtonActionList.add(document, "click", "Navigate setup tabs", event => {
       if (!(event.target instanceof Element)) return;
       const tab = event.target.closest('button[role="tab"][data-ui]');
@@ -457,14 +532,26 @@
             Array.isArray(staves) && staves.every(staff =>
               staff && typeof staff.partId === "string" &&
               typeof staff.staffNumber === "string" && typeof staff.label === "string" &&
-              Array.isArray(staff.voices) && staff.voices.every(voice => typeof voice === "string")
+              Array.isArray(staff.voices) && staff.voices.every(voice => typeof voice === "string") &&
+              Array.isArray(staff.lyricVoices) &&
+              staff.lyricVoices.every(voice => typeof voice === "string")
             )
           ) ||
           !message.hiddenVoices || typeof message.hiddenVoices !== "object" ||
           !Object.values(message.hiddenVoices).every(voices =>
             Array.isArray(voices) && voices.every(voice => typeof voice === "string")
+          ) ||
+          !message.lyricsVisibility || typeof message.lyricsVisibility !== "object" ||
+          Array.isArray(message.lyricsVisibility) ||
+          !Object.values(message.lyricsVisibility).every(visibility =>
+            ["all", "none", "first"].includes(visibility)
           )) return;
-      renderInstruments(message.instruments, message.voices, message.hiddenVoices);
+      renderInstruments(
+        message.instruments,
+        message.voices,
+        message.hiddenVoices,
+        message.lyricsVisibility
+      );
     });
 
     window.parent.postMessage({
