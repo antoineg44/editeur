@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Lecteur MusicXML</title>
+  <link rel="stylesheet" href="../src/assets/notation.css">
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #20232a;
+      background: #f3f5f7;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1rem clamp(1rem, 4vw, 3rem);
+      background: #fff;
+      border-bottom: 1px solid #dfe3e8;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 650;
+    }
+
+    .file-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 2.5rem;
+      padding: 0.55rem 0.9rem;
+      border: 1px solid #c8d0d9;
+      border-radius: 0.55rem;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    .file-picker:hover {
+      background: #f5f7f9;
+    }
+
+    .file-picker:focus-within,
+    .file-picker:focus-visible {
+      outline: 3px solid #9cc8ff;
+      outline-offset: 2px;
+    }
+
+    #file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      clip-path: inset(50%);
+    }
+
+    main {
+      width: min(100%, 1100px);
+      margin: 0 auto;
+      padding: 1rem clamp(0.75rem, 3vw, 2rem) 2rem;
+    }
+
+    #status {
+      min-height: 1.5rem;
+      margin: 0 0 0.75rem;
+      color: #5d6672;
+      font-size: 0.875rem;
+    }
+
+    #status[data-state="error"] {
+      color: #a12622;
+    }
+
+    #score {
+      min-height: 70vh;
+      overflow: auto;
+      padding: clamp(0.5rem, 2vw, 1.5rem);
+      border: 1px solid #dfe3e8;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 4px 18px rgb(25 35 45 / 5%);
+    }
+
+    #score svg {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto 1.5rem;
+    }
+
+    #empty-state {
+      display: grid;
+      min-height: 60vh;
+      place-content: center;
+      color: #78828e;
+      text-align: center;
+    }
+
+    #empty-state[hidden] {
+      display: none;
+    }
+
+    #empty-state p {
+      margin: 0.3rem;
+    }
+
+    @media (max-width: 520px) {
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      #score {
+        min-height: 60vh;
+        padding: 0.25rem;
+      }
+    }
+
+    body.score-open header,
+    body.score-open #status {
+      display: none;
+    }
+
+    body.score-open main {
+      width: 100%;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+    }
+
+    body.score-open #score {
+      height: 100vh;
+      min-height: 100vh;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    #viewer-menu-toggle {
+      position: fixed;
+      left: 1rem;
+      bottom: 1rem;
+      z-index: 20;
+      display: grid;
+      width: 3rem;
+      height: 3rem;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #20232a;
+      font: inherit;
+      font-size: 1.75rem;
+      cursor: pointer;
+    }
+
+    #viewer-menu-toggle:focus-visible {
+      outline: 3px solid #9cc8ff;
+      outline-offset: 2px;
+    }
+
+    #viewer-menu-panel {
+      position: fixed;
+      left: 1rem;
+      bottom: 4.5rem;
+      z-index: 19;
+      width: min(22rem, calc(100vw - 2rem));
+      height: min(28rem, calc(100vh - 6rem));
+      overflow: hidden;
+      border: 1px solid #dfe3e8;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 4px 18px rgb(25 35 45 / 15%);
+    }
+
+    #viewer-menu-panel[hidden] {
+      display: none;
+    }
+
+    #viewer-menu-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    #viewer-dialog {
+      width: min(48rem, calc(100vw - 2rem));
+      max-width: calc(100vw - 2rem);
+      height: min(80vh, calc(100vh - 2rem));
+      max-height: calc(100vh - 2rem);
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 8px 32px rgb(25 35 45 / 25%);
+    }
+
+    #viewer-dialog::backdrop {
+      background: rgb(25 35 45 / 40%);
+    }
+
+    #viewer-dialog-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    #viewer-transpose-dialog {
+      width: min(30rem, calc(100vw - 2rem));
+      max-width: calc(100vw - 2rem);
+      height: min(22rem, calc(100vh - 2rem));
+      max-height: calc(100vh - 2rem);
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 8px 32px rgb(25 35 45 / 25%);
+    }
+
+    #viewer-transpose-dialog::backdrop {
+      background: rgb(25 35 45 / 40%);
+    }
+
+    #viewer-transpose-dialog-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    #viewer-play-dialog {
+      width: min(42rem, calc(100vw - 2rem));
+      max-width: calc(100vw - 2rem);
+      height: min(46rem, calc(100vh - 2rem));
+      max-height: calc(100vh - 2rem);
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 8px 32px rgb(25 35 45 / 25%);
+    }
+
+    #viewer-play-dialog::backdrop {
+      background: rgb(25 35 45 / 40%);
+    }
+
+    #viewer-play-dialog-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    #viewer-publish-dialog {
+      width: min(32rem, calc(100vw - 2rem));
+      max-width: calc(100vw - 2rem);
+      height: min(22rem, calc(100vh - 2rem));
+      max-height: calc(100vh - 2rem);
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0.75rem;
+      background: #fff;
+      box-shadow: 0 8px 32px rgb(25 35 45 / 25%);
+    }
+
+    #viewer-publish-dialog::backdrop {
+      background: rgb(25 35 45 / 40%);
+    }
+
+    #viewer-publish-dialog-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Lecteur MusicXML</h1>
+    <label class="file-picker" for="file-input">
+      <span>Ouvrir un fichier</span>
+      <input id="file-input" type="file" accept=".musicxml,.xml,application/xml,text/xml">
+    </label>
+  </header>
+
+  <main>
+    <p id="status" role="status" aria-live="polite">Choisissez un fichier MusicXML pour afficher la partition.</p>
+    <section id="score" aria-label="Partition">
+      <div id="empty-state">
+        <p>Aucune partition ouverte</p>
+        <p>Formats acceptés : .musicxml et .xml</p>
+      </div>
+    </section>
+  </main>
+
+  <section id="viewer-menu-panel" aria-label="Menu du lecteur" hidden>
+    <iframe id="viewer-menu-frame" data-src="menu.html" title="Menu du lecteur"></iframe>
+  </section>
+  <dialog id="viewer-dialog" aria-label="Affichage">
+    <iframe id="viewer-dialog-frame" data-src="dialogs/affichage.html" title="Affichage"></iframe>
+  </dialog>
+  <dialog id="viewer-transpose-dialog" aria-label="Transposer la partition">
+    <iframe id="viewer-transpose-dialog-frame" data-src="dialogs/transpose.html" title="Transposer la partition"></iframe>
+  </dialog>
+  <dialog id="viewer-play-dialog" aria-label="Lecture de la partition">
+    <iframe id="viewer-play-dialog-frame" data-src="dialogs/play.html" title="Lecture de la partition"></iframe>
+  </dialog>
+  <dialog id="viewer-publish-dialog" aria-label="Exporter la partition en PDF">
+    <iframe id="viewer-publish-dialog-frame" data-src="dialogs/publish.html" title="Exporter en PDF"></iframe>
+  </dialog>
+  <button
+    id="viewer-menu-toggle"
+    type="button"
+    aria-label="Ouvrir le menu"
+    aria-controls="viewer-menu-panel"
+    aria-expanded="false"
+  >☰</button>
+
+  <script src="../build/opensheetmusicdisplay.min.js"></script>
+  <script>
+    (() => {
+      const fileInput = document.getElementById("file-input");
+      const scoreElement = document.getElementById("score");
+      const emptyState = document.getElementById("empty-state");
+      const status = document.getElementById("status");
+      const menuToggle = document.getElementById("viewer-menu-toggle");
+      const menuPanel = document.getElementById("viewer-menu-panel");
+      const menuFrame = document.getElementById("viewer-menu-frame");
+      const viewerDialog = document.getElementById("viewer-dialog");
+      const dialogFrame = document.getElementById("viewer-dialog-frame");
+      const transposeDialog = document.getElementById("viewer-transpose-dialog");
+      const transposeDialogFrame = document.getElementById("viewer-transpose-dialog-frame");
+      const playDialog = document.getElementById("viewer-play-dialog");
+      const playDialogFrame = document.getElementById("viewer-play-dialog-frame");
+      const publishDialog = document.getElementById("viewer-publish-dialog");
+      const publishDialogFrame = document.getElementById("viewer-publish-dialog-frame");
+      let currentXmlDocument = null;
+      let originalXmlDocument = null;
+      let activeTranspositionSemitones = 0;
+      let displayController = null;
+      let displayEnginePromise = null;
+      let playbackEnginePromise = null;
+      let publishEnginePromise = null;
+      let publishController = null;
+      let publishDialogLoaded = false;
+      let playDialogLoaded = false;
+      let transposeDialogLoaded = false;
+      let transposeInProgress = false;
+      let transposeEnginePromise = null;
+      let transposeEngineError = null;
+      let displayRenderQueue = Promise.resolve();
+
+      function setMenuOpen(opening) {
+        if (opening && !menuFrame.hasAttribute("src")) {
+          menuFrame.src = menuFrame.dataset.src;
+        }
+        menuPanel.hidden = !opening;
+        menuToggle.setAttribute("aria-expanded", String(opening));
+        menuToggle.setAttribute("aria-label", opening ? "Fermer le menu" : "Ouvrir le menu");
+      }
+
+      menuToggle.addEventListener("click", () => {
+        setMenuOpen(menuToggle.getAttribute("aria-expanded") !== "true");
+      });
+
+      function loadTransposeEngine() {
+        if (window.ViewerTranspose) return Promise.resolve(window.ViewerTranspose);
+        if (!transposeEnginePromise) {
+          transposeEnginePromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "js/transpose-engine.js";
+            script.async = true;
+            script.onload = () => {
+              if (!window.ViewerTranspose) {
+                reject(new Error("Le moteur de transposition n’a pas pu être initialisé."));
+                return;
+              }
+              resolve(window.ViewerTranspose);
+            };
+            script.onerror = () => reject(new Error("Le moteur de transposition n’a pas pu être chargé."));
+            document.head.appendChild(script);
+          }).catch(error => {
+            transposeEnginePromise = null;
+            throw error;
+          });
+        }
+        return transposeEnginePromise;
+      }
+
+      function loadDisplayEngine() {
+        if (window.ViewerDisplay) return Promise.resolve(window.ViewerDisplay);
+        if (!displayEnginePromise) {
+          displayEnginePromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "js/display-engine.js";
+            script.async = true;
+            script.onload = () => {
+              if (!window.ViewerDisplay) {
+                reject(new Error("Le moteur d’affichage n’a pas pu être initialisé."));
+                return;
+              }
+              resolve(window.ViewerDisplay);
+            };
+            script.onerror = () => reject(new Error("Le moteur d’affichage n’a pas pu être chargé."));
+            document.head.appendChild(script);
+          }).catch(error => {
+            displayEnginePromise = null;
+            throw error;
+          });
+        }
+        return displayEnginePromise;
+      }
+
+      function loadPlaybackEngine() {
+        if (window.ViewerPlayback) return Promise.resolve(window.ViewerPlayback);
+        if (!playbackEnginePromise) {
+          playbackEnginePromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "js/play-engine.js";
+            script.async = true;
+            script.onload = () => {
+              if (!window.ViewerPlayback) {
+                reject(new Error("Le moteur de lecture n’a pas pu être initialisé."));
+                return;
+              }
+              resolve(window.ViewerPlayback);
+            };
+            script.onerror = () => reject(new Error("Le moteur de lecture n’a pas pu être chargé."));
+            document.head.appendChild(script);
+          }).catch(error => {
+            playbackEnginePromise = null;
+            throw error;
+          });
+        }
+        return playbackEnginePromise;
+      }
+
+      function loadPublishEngine() {
+        if (window.ViewerPublish) return Promise.resolve(window.ViewerPublish);
+        if (!publishEnginePromise) {
+          publishEnginePromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "js/publish-engine.js";
+            script.async = true;
+            script.onload = () => {
+              if (!window.ViewerPublish) {
+                reject(new Error("Le moteur d’export PDF n’a pas pu être initialisé."));
+                return;
+              }
+              resolve(window.ViewerPublish);
+            };
+            script.onerror = () => reject(new Error("Le moteur d’export PDF n’a pas pu être chargé."));
+            document.head.appendChild(script);
+          }).catch(error => {
+            publishEnginePromise = null;
+            throw error;
+          });
+        }
+        return publishEnginePromise;
+      }
+
+      function initializePublishDialog() {
+        return loadPublishEngine().then(engine => {
+          if (!publishController) {
+            publishController = engine.createController({
+              scoreElement,
+              dialogFrame: publishDialogFrame,
+              readXmlDocument: () => currentXmlDocument
+            });
+          }
+          if (publishDialogLoaded) publishController.postScoreState();
+        });
+      }
+
+      function initializePlaybackDialog() {
+        loadPlaybackEngine().then(engine => engine.initialize({
+          osmd,
+          controlsWindow: playDialogFrame.contentWindow,
+          readXmlDocument: () => currentXmlDocument
+        })).then(() => {
+          playDialogFrame.contentWindow.postMessage({ type: "playback-ready" }, "*");
+        }).catch(error => {
+          console.error("Could not initialize score playback.", error);
+          playDialogFrame.contentWindow.postMessage({
+            type: "playback-error",
+            message: `Impossible de démarrer la lecture : ${error.message || error}`
+          }, "*");
+        });
+      }
+
+      window.addEventListener("message", event => {
+        if (
+          event.source === menuFrame.contentWindow &&
+          event.data?.type === "open-viewer-dialog" &&
+          ["affichage", "transpose", "play", "publish"].includes(event.data.dialog)
+        ) {
+          setMenuOpen(false);
+          if (event.data.dialog === "affichage") {
+            loadDisplayEngine().then(engine => {
+              if (!displayController) {
+                displayController = engine.createController({
+                  osmd,
+                  dialogFrame,
+                  renderScore: queueDisplayRender
+                });
+              }
+              displayController.setDocument(currentXmlDocument, false);
+              if (!dialogFrame.hasAttribute("src")) {
+                dialogFrame.src = dialogFrame.dataset.src;
+              }
+              if (!viewerDialog.open) viewerDialog.showModal();
+            }).catch(error => {
+              console.error("Could not load the score display engine.", error);
+              status.dataset.state = "error";
+              status.textContent = `Impossible d’ouvrir les réglages d’affichage : ${error.message || error}`;
+            });
+          } else if (event.data.dialog === "transpose") {
+            if (!transposeDialogFrame.hasAttribute("src")) {
+              transposeDialogFrame.src = transposeDialogFrame.dataset.src;
+            }
+            if (!transposeDialog.open) transposeDialog.showModal();
+            postTransposeState();
+            loadTransposeEngine().then(() => {
+              transposeEngineError = null;
+            }).catch(error => {
+              transposeEngineError = error;
+              console.error("Could not load the score transposition engine.", error);
+              if (transposeDialogLoaded) {
+                postTransposeResult(
+                  false,
+                  `Impossible de charger la transposition : ${error.message || error}`
+                );
+              }
+            });
+          } else if (event.data.dialog === "play") {
+            if (!playDialogFrame.hasAttribute("src")) {
+              playDialogFrame.src = playDialogFrame.dataset.src;
+            }
+            if (!playDialog.open) playDialog.showModal();
+            loadPlaybackEngine().catch(error => {
+              console.error("Could not load score playback.", error);
+            });
+            if (playDialogLoaded) initializePlaybackDialog();
+          } else {
+            if (!publishDialogFrame.hasAttribute("src")) {
+              publishDialogFrame.src = publishDialogFrame.dataset.src;
+            }
+            if (!publishDialog.open) publishDialog.showModal();
+            initializePublishDialog().catch(error => {
+              console.error("Could not load PDF publishing.", error);
+              const message = `Impossible d’ouvrir l’export PDF : ${error.message || error}`;
+              status.dataset.state = "error";
+              status.textContent = message;
+              publishDialogFrame.contentWindow.postMessage({
+                type: "publish-export-status",
+                state: "error",
+                message
+              }, "*");
+            });
+          }
+          return;
+        }
+
+        if (
+          event.source === dialogFrame.contentWindow &&
+          event.data?.type === "close-viewer-dialog" &&
+          viewerDialog.open
+        ) {
+          viewerDialog.close();
+          return;
+        }
+
+        if (
+          event.source === transposeDialogFrame.contentWindow &&
+          event.data?.type === "close-viewer-dialog" &&
+          transposeDialog.open
+        ) {
+          transposeDialog.close();
+          return;
+        }
+
+        if (
+          event.source === playDialogFrame.contentWindow &&
+          event.data?.type === "close-viewer-dialog" &&
+          playDialog.open
+        ) {
+          playDialog.close();
+          return;
+        }
+
+        if (
+          event.source === publishDialogFrame.contentWindow &&
+          event.data?.type === "close-viewer-dialog" &&
+          publishDialog.open
+        ) {
+          publishDialog.close();
+        }
+      });
+
+      function getSourceFromQuery() {
+        try {
+          var params = new URLSearchParams(window.location.search || "");
+          var source = (params.get("source") || params.get("url") || params.get("file") || "").trim();
+          return source;
+        } catch (error) {
+          return "";
+        }
+      }
+
+      if (!window.opensheetmusicdisplay?.OpenSheetMusicDisplay) {
+        status.dataset.state = "error";
+        status.textContent = "Le moteur d’affichage de la partition n’a pas pu être chargé.";
+        fileInput.disabled = true;
+        console.error("OpenSheetMusicDisplay is not available.");
+        return;
+      }
+
+      const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay(scoreElement, {
+        backend: "svg",
+        autoResize: true,
+        drawTitle: true,
+        drawSubtitle: true,
+        drawComposer: true,
+        drawPartNames: true,
+        pageFormat: "A4_P",
+        pageBackgroundColor: "#FFFFFF"
+      });
+
+      function postDisplayState() {
+        displayController?.postState();
+      }
+
+      function postTransposeState() {
+        if (!transposeDialogLoaded) return;
+        transposeDialogFrame.contentWindow.postMessage({
+          type: "transpose-state",
+          available: Boolean(currentXmlDocument),
+          busy: transposeInProgress,
+          semitones: activeTranspositionSemitones
+        }, "*");
+      }
+
+      function postTransposeResult(success, message) {
+        if (!transposeDialogLoaded) return;
+        transposeDialogFrame.contentWindow.postMessage({
+          type: "transpose-result",
+          success,
+          message
+        }, "*");
+      }
+
+      async function applyScoreTransposition(semitones) {
+        if (transposeInProgress) {
+          throw new Error("Une transposition est déjà en cours.");
+        }
+        if (!currentXmlDocument || !originalXmlDocument) {
+          throw new Error("Ouvrez une partition avant de la transposer.");
+        }
+        if (!Number.isInteger(semitones) || semitones < -12 || semitones > 12) {
+          throw new Error("Choisissez un intervalle entre -12 et +12 demi-tons.");
+        }
+        transposeInProgress = true;
+        postTransposeState();
+        const previousDocument = currentXmlDocument;
+        try {
+          const transposer = await loadTransposeEngine();
+          const { document: transposedDocument, noteCount } =
+            transposer.transposeMusicXmlDocument(originalXmlDocument, semitones);
+          currentXmlDocument = transposedDocument;
+          displayController?.setDocument(transposedDocument, false);
+          await queueDisplayRender();
+          postDisplayState();
+          activeTranspositionSemitones = semitones;
+          const resultMessage = semitones === 0
+            ? "Partition rétablie à l’originale."
+            : `Partition transposée de ${Math.abs(semitones)} demi-ton(s) ${semitones > 0 ? "vers le haut" : "vers le bas"} (${noteCount} note(s)).`;
+          postTransposeResult(
+            true,
+            resultMessage
+          );
+        } catch (error) {
+          if (currentXmlDocument !== previousDocument) {
+            currentXmlDocument = previousDocument;
+            displayController?.setDocument(previousDocument, false);
+            try {
+              await queueDisplayRender();
+            } catch (rollbackError) {
+              console.error("Could not restore the score after a failed transposition.", rollbackError);
+            }
+            postDisplayState();
+          }
+          throw error;
+        } finally {
+          transposeInProgress = false;
+          postTransposeState();
+        }
+      }
+
+      async function handleTransposeRequest(semitones) {
+        try {
+          await applyScoreTransposition(semitones);
+        } catch (error) {
+          console.error("Could not transpose the MusicXML score.", error);
+          postTransposeResult(
+            false,
+            `Impossible de transposer la partition : ${error.message || error}`
+          );
+        }
+      }
+
+      async function renderCurrentScore() {
+        if (!currentXmlDocument) return;
+        window.ViewerPlayback?.onScoreLoading();
+        await osmd.load(currentXmlDocument);
+        scoreElement.querySelectorAll("svg").forEach(svg => svg.remove());
+        const hideEntireScore = displayController?.prepareHiddenStaves() || false;
+        osmd.render();
+        displayController?.applyHiddenVoices();
+        if (hideEntireScore) {
+          scoreElement.querySelectorAll("svg").forEach(svg => {
+            svg.style.visibility = "hidden";
+          });
+        }
+        window.ViewerPlayback?.onScoreRendered();
+        if (publishDialogLoaded) publishController?.postScoreState();
+      }
+
+      function queueDisplayRender() {
+        const render = displayRenderQueue.then(() => renderCurrentScore());
+        displayRenderQueue = render.catch(() => {});
+        return render;
+      }
+
+      window.addEventListener("message", event => {
+        if (!event.data || typeof event.data !== "object") return;
+        if (event.source === publishDialogFrame.contentWindow) {
+          if (event.data.type === "publish-dialog-ready") {
+            publishDialogLoaded = true;
+            initializePublishDialog().catch(error => {
+              console.error("Could not initialize PDF publishing.", error);
+              publishDialogFrame.contentWindow.postMessage({
+                type: "publish-export-status",
+                state: "error",
+                message: `Impossible d’ouvrir l’export PDF : ${error.message || error}`
+              }, "*");
+            });
+          } else if (event.data.type === "publish-export-request") {
+            publishController?.exportPdf(event.source);
+          }
+          return;
+        }
+        if (event.source === playDialogFrame.contentWindow) {
+          if (event.data.type === "play-dialog-ready") {
+            playDialogLoaded = true;
+            initializePlaybackDialog();
+          }
+          return;
+        }
+        if (event.source === transposeDialogFrame.contentWindow) {
+          if (event.data.type === "transpose-dialog-ready") {
+            transposeDialogLoaded = true;
+            postTransposeState();
+            if (transposeEngineError) {
+              postTransposeResult(
+                false,
+                `Impossible de charger la transposition : ${transposeEngineError.message || transposeEngineError}`
+              );
+            }
+          } else if (event.data.type === "transpose-score-request") {
+            handleTransposeRequest(event.data.semitones);
+          }
+          return;
+        }
+        if (event.source === dialogFrame.contentWindow) {
+          displayController?.handleMessage(event);
+        }
+      });
+
+      async function loadMusicXml(fileName, readXmlText) {
+        window.ViewerPlayback?.onScoreLoading();
+        fileInput.disabled = true;
+        status.dataset.state = "loading";
+        status.textContent = `Chargement de ${fileName}…`;
+
+        try {
+          const xmlText = await readXmlText();
+          const xmlDocument = new DOMParser().parseFromString(xmlText, "application/xml");
+          if (xmlDocument.querySelector("parsererror")) {
+            throw new Error("Le fichier ne contient pas un document XML valide.");
+          }
+
+          const rootName = xmlDocument.documentElement.localName;
+          if (rootName !== "score-partwise" && rootName !== "score-timewise") {
+            throw new Error("Le document ne semble pas être une partition MusicXML.");
+          }
+
+          emptyState.hidden = true;
+          currentXmlDocument = xmlDocument;
+          originalXmlDocument = xmlDocument.cloneNode(true);
+          activeTranspositionSemitones = 0;
+          displayController?.setDocument(xmlDocument, true);
+          document.body.classList.add("score-open");
+          await renderCurrentScore();
+          postDisplayState();
+          postTransposeState();
+          status.dataset.state = "ready";
+          status.textContent = fileName;
+        } catch (error) {
+          document.body.classList.remove("score-open");
+          scoreElement.querySelectorAll("svg").forEach(svg => svg.remove());
+          currentXmlDocument = null;
+          originalXmlDocument = null;
+          activeTranspositionSemitones = 0;
+          displayController?.setDocument(null, true);
+          postDisplayState();
+          postTransposeState();
+          if (publishDialogLoaded) publishController?.postScoreState();
+          emptyState.hidden = false;
+          status.dataset.state = "error";
+          status.textContent = `Impossible d’afficher la partition : ${error.message || error}`;
+          console.error("Could not display the MusicXML score.", error);
+        } finally {
+          fileInput.disabled = false;
+          fileInput.value = "";
+        }
+      }
+
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+
+        if (!/\.(musicxml|xml)$/i.test(file.name)) {
+          status.dataset.state = "error";
+          status.textContent = "Sélectionnez un fichier .musicxml ou .xml.";
+          fileInput.value = "";
+          return;
+        }
+
+        await loadMusicXml(file.name, () => file.text());
+      });
+
+      const source = getSourceFromQuery();
+      if (source) {
+        const sourceName = source.split(/[?#]/, 1)[0].split("/").pop() || "Partition MusicXML";
+        loadMusicXml(sourceName, async () => {
+          const sourceUrl = new URL(source, window.location.href);
+          if (sourceUrl.protocol !== "http:" && sourceUrl.protocol !== "https:") {
+            throw new Error("La source doit être une URL HTTP ou HTTPS.");
+          }
+
+          const response = await fetch(sourceUrl.href);
+          if (!response.ok) {
+            throw new Error(`Impossible de récupérer le fichier (HTTP ${response.status}).`);
+          }
+          return response.text();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
