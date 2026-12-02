@@ -8,211 +8,125 @@
   <link rel="stylesheet" href="../../assets/notation.css">
   <link rel="stylesheet" href="../../assets/interface.css">
   <link rel="stylesheet" href="../../assets/navigation.css">
-  <script defer src="../../assets/local-frame.js"></script>
+  <script src="../../assets/button-action-list.js"></script>
 </head>
 
 <body>
-
-  <div class="_header_1do1f_3 ">
+  <div class="_header_1do1f_3">
     <div class="_row_1do1f_19">
       <span class="_titleGroup_1do1f_27"><span class="_title_1do1f_27">Mixer</span></span>
     </div>
     <div class="_subtitle_1do1f_56">
-      Levels, panning, and effects per part.
+      Adjust the playback volume of each instrument.
     </div>
   </div>
   <div class="_groupList_120kv_29 viritura-scroll">
     <section class="_group_120kv_29">
       <div class="_groupHeader_120kv_51">
-        <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-          aria-label="Collapse Keys" type="button" data-state="closed" data-ui="Collapse Keys">
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-            class="lucide lucide-chevron-down" aria-hidden="true">
-            <path d="m6 9 6 6 6-6"></path>
-          </svg>
-        </button>
-        <div class="_faderBar_120kv_187 _groupFader_120kv_90" role="slider" tabindex="0" aria-label="Keys bus volume"
-          aria-valuemin="-60" aria-valuemax="6" aria-valuenow="0" aria-valuetext="0.0 dB" data-state="closed"
-          style="--fill: 90.9090909090909%;">
-          <div class="_faderFill_120kv_214">
-          </div>
-          <div class="_faderLabel_120kv_193">
-            <span class="_faderName_120kv_199"><span class="_groupName_120kv_73">Keys</span></span><span
-              class="_readout_120kv_147">0.0
-              dB</span>
-          </div>
-        </div>
-        <span class="_toggles_120kv_157">
-          <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-            aria-label="Mute Keys bus" aria-pressed="false" data-active="false" type="button" data-state="closed"
-            data-ui="Mute Keys bus">
-            M
-          </button>
-          <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-            aria-label="Solo Keys bus" aria-pressed="false" data-active="false" type="button" data-state="closed"
-            data-ui="Solo Keys bus">
-            S
-          </button>
-        </span>
+        <span class="_groupName_120kv_73">Instruments</span>
       </div>
-      <div class="_groupTracks_120kv_94">
-        <div class="_track_120kv_113" data-testid="mixer-channel-0" data-part-id="01a20860-a4f2-78e4-8437-d54e0e03e975">
-          <div class="_faderBar_120kv_187 _channelFader_120kv_187" role="slider" tabindex="0" aria-label="Volume Piano"
-            aria-valuemin="-60" aria-valuemax="6" aria-valuenow="-6.000000000000001" aria-valuetext="-6.0 dB"
-            data-state="closed" style="--fill: 81.81818181818183%;">
-            <div class="_faderFill_120kv_214">
-            </div>
-            <div class="_faderLabel_120kv_193">
-              <span class="_faderName_120kv_199">Piano</span><span class="_readout_120kv_147">-6.0
-                dB</span>
-            </div>
-          </div>
-          <span class="_channelControls_120kv_163">
-            <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-              aria-label="Mute Piano" aria-pressed="false" data-active="false" type="button" data-state="closed"
-              data-ui="Mute Piano">
-              M
-            </button>
-            <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-              aria-label="Solo Piano" aria-pressed="false" data-active="false" type="button" data-state="closed"
-              data-ui="Solo Piano">
-              S
-            </button>
-            <button
-              class="_button_4hx0m_4 _sm_4hx0m_85 _defaultVariant_4hx0m_156 _fullWidth_4hx0m_415 _trigger_q5r50_1 _triggerFull_q5r50_8 _button_gg2qz_1"
-              aria-label="Sound for Piano: VirituraSounds — Notation default: Piano" type="button" id="radix-_r_2e7_"
-              aria-haspopup="menu" aria-expanded="false" data-state="closed"
-              data-ui="Sound for Piano: VirituraSounds — Notation default: Piano">
-              <span class="_triggerLabel_q5r50_12">VirituraSounds — Notation default: Piano</span><svg
-                xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                class="lucide lucide-chevron-down _triggerIcon_q5r50_19" aria-hidden="true">
-                <path d="m6 9 6 6 6-6"></path>
-              </svg>
-            </button>
-            <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156"
-              aria-label="Piano spatial mode: Stage" aria-pressed="true" data-active="true" type="button"
-              data-state="closed" data-ui="Piano spatial mode: Stage">
-              3D
-            </button>
-          </span>
-        </div>
+      <div class="_groupTracks_120kv_94" id="mixer-instrument-list" role="list">
+        <p class="_subtitle_1do1f_56">Open a score to set instrument volumes.</p>
       </div>
     </section>
   </div>
-  <div class="_master_120kv_312">
-    <div class="_track_120kv_113 _masterTrack_120kv_351" data-testid="mixer-master">
-      <div class="_faderBar_120kv_187 _masterFader_120kv_312" role="slider" tabindex="0" aria-label="Master Volume"
-        aria-valuemin="-60" aria-valuemax="6" aria-valuenow="0" aria-valuetext="0.0 dB" data-state="closed"
-        style="--fill: 90.9090909090909%;">
-        <div class="_faderFill_120kv_214">
-        </div>
-        <div class="_faderLabel_120kv_193">
-          <span class="_faderName_120kv_199"><span class="_masterLabel_120kv_315"><svg
-                xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                class="lucide lucide-volume-2" aria-hidden="true" style="color: var(--text-muted); flex-shrink: 0;">
-                <path
-                  d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-                </path>
-                <path d="M16 9a5 5 0 0 1 0 6"></path>
-                <path d="M19.364 18.364a9 9 0 0 0 0-12.728"></path>
-              </svg>Master</span></span><span class="_readout_120kv_147">0.0 dB</span>
-        </div>
-      </div>
-      <span class="_toggles_120kv_157">
-        <button class="_button_4hx0m_4 _xs_4hx0m_71 _defaultVariant_4hx0m_156 _iconShape_4hx0m_112"
-          aria-label="Mute Master" aria-pressed="false" data-active="false" type="button" data-state="closed"
-          data-ui="Mute Master">
-          M
-        </button>
-      </span>
-    </div>
-    <div data-state="open" class="_container_eh69h_1 ">
-      <div class="_header_eh69h_7">
-        <button type="button" class="_trigger_eh69h_12" aria-expanded="true" data-state="open"
-          aria-controls="radix-_r_2ed_" data-ui="Master FX">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" class="_chevron_eh69h_33 _chevronOpen_eh69h_41">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg><span class="_title_eh69h_51">Master FX</span>
-        </button>
-      </div>
-      <div data-state="open" id="radix-_r_2ed_" class="_content_eh69h_68"
-        style="--radix-collapsible-content-height: 215px; --radix-collapsible-content-width: 262px;">
-        <div class="_contentInner_eh69h_69">
-          <div class="_fxBody_120kv_383">
-            <div class="_fxGroup_120kv_390">
-              <span class="_fxGroupHeader_120kv_396"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" class="lucide lucide-waves-horizontal lucide-waves" aria-hidden="true">
-                  <path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"></path>
-                  <path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"></path>
-                  <path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"></path>
-                </svg>Reverb</span>
-              <div class="_fxRowSelect_120kv_423">
-                <span class="_fxLabel_120kv_415">Room</span>
-                <button type="button" class="_trigger_wnkfr_1 _fullWidth_wnkfr_23" role="combobox" aria-expanded="false"
-                  aria-autocomplete="none" dir="ltr" data-state="closed" data-ui="Vienna Musikverein">
-                  <span class="_triggerInner_wnkfr_80"><span style="pointer-events: none;">Vienna
-                      Musikverein</span></span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"
-                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                    stroke-linejoin="round" class="lucide lucide-chevron-down _chevron_wnkfr_97" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6"></path>
-                  </svg>
-                </button>
-              </div>
-              <div class="_fxRow_120kv_325">
-                <span class="_fxLabel_120kv_415">Wet</span><input min="0" max="1" step="0.01" class="_slider_eiriu_11"
-                  aria-label="Reverb wet" data-state="closed" type="range" value="0.25"
-                  style="--fill: 25%; --fill-start: 0%; --fill-end: 25%; --center: 0%;"><span
-                  class="_readout_120kv_147">25</span>
-              </div>
-            </div>
-            <div class="_fxGroup_120kv_390">
-              <span class="_fxGroupHeader_120kv_396"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" class="lucide lucide-audio-waveform" aria-hidden="true">
-                  <path
-                    d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2">
-                  </path>
-                </svg>Air EQ</span>
-              <div class="_fxRow_120kv_325">
-                <span class="_fxLabel_120kv_415">8 kHz</span><input min="-6" max="8" step="0.5" class="_slider_eiriu_11"
-                  aria-label="Air EQ gain" data-bipolar="true" data-state="closed" type="range" value="2.5"
-                  style="--fill: 60.71428571428571%; --fill-start: 42.857142857142854%; --fill-end: 60.71428571428571%; --center: 42.857142857142854%;"><span
-                  class="_readout_120kv_147">+2.5</span>
-              </div>
-            </div>
-            <div class="_fxGroup_120kv_390">
-              <span class="_fxGroupHeader_120kv_396"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"
-                  viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                  stroke-linejoin="round" class="lucide lucide-shield-check" aria-hidden="true">
-                  <path
-                    d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z">
-                  </path>
-                  <path d="m9 12 2 2 4-4"></path>
-                </svg>Limiter</span>
-              <div class="_fxRow_120kv_325">
-                <span class="_fxLabel_120kv_415">Thresh</span><input min="-24" max="0" step="1" class="_slider_eiriu_11"
-                  aria-label="Limiter threshold" data-state="closed" type="range" value="-6"
-                  style="--fill: 75%; --fill-start: 0%; --fill-end: 75%; --center: 0%;"><span
-                  class="_readout_120kv_147">-6</span>
-              </div>
-              <div class="_fxRow_120kv_325">
-                <span class="_fxLabel_120kv_415">Ratio</span><input min="1" max="20" step="1" class="_slider_eiriu_11"
-                  aria-label="Limiter ratio" data-state="closed" type="range" value="4"
-                  style="--fill: 15.789473684210526%; --fill-start: 0%; --fill-end: 15.789473684210526%; --center: 0%;"><span
-                  class="_readout_120kv_147">4:1</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
+  <script>
+    (() => {
+      const channel = "viritura-play-mixer";
+      const instrumentList = document.getElementById("mixer-instrument-list");
+
+      function updateSlider(slider, readout, volume) {
+        const percentage = Math.round(volume);
+        slider.value = String(percentage);
+        slider.setAttribute("aria-valuenow", String(percentage));
+        slider.setAttribute("aria-valuetext", `${percentage}%`);
+        slider.style.setProperty("--fill", `${percentage}%`);
+        slider.style.setProperty("--fill-start", "0%");
+        slider.style.setProperty("--fill-end", `${percentage}%`);
+        slider.style.setProperty("--center", "0%");
+        readout.textContent = `${percentage}%`;
+      }
+
+      function renderMixer(event, message) {
+        if (!Array.isArray(message.instruments) ||
+            message.instruments.some(instrument =>
+              !instrument || typeof instrument.id !== "string" ||
+              typeof instrument.name !== "string" ||
+              !Number.isFinite(instrument.volume) ||
+              instrument.volume < 0 || instrument.volume > 100)) {
+          console.error("Invalid mixer instrument state:", message);
+          return;
+        }
+
+        instrumentList.replaceChildren();
+        if (!message.instruments.length) {
+          const emptyState = document.createElement("p");
+          emptyState.className = "_subtitle_1do1f_56";
+          emptyState.textContent = "Open a score to set instrument volumes.";
+          instrumentList.appendChild(emptyState);
+          return;
+        }
+
+        for (const instrument of message.instruments) {
+          const row = document.createElement("div");
+          row.className = "_track_120kv_113";
+          row.dataset.partId = instrument.id;
+          row.setAttribute("role", "listitem");
+
+          const name = document.createElement("span");
+          name.className = "_faderName_120kv_199";
+          name.textContent = instrument.name;
+
+          const volumeControl = document.createElement("div");
+          volumeControl.className = "_fxRow_120kv_325";
+
+          const label = document.createElement("label");
+          label.className = "_fxLabel_120kv_415";
+
+          const slider = document.createElement("input");
+          slider.className = "_slider_eiriu_11";
+          slider.type = "range";
+          slider.min = "0";
+          slider.max = "100";
+          slider.step = "1";
+          slider.setAttribute("aria-label", `Volume ${instrument.name}`);
+          label.htmlFor = `mixer-volume-${instrument.id}`;
+          slider.id = label.htmlFor;
+
+          const readout = document.createElement("span");
+          readout.className = "_readout_120kv_147";
+
+          slider.addEventListener("input", () => {
+            const volume = Number(slider.value);
+            updateSlider(slider, readout, volume);
+            window.parent.postMessage({
+              channel,
+              type: "instrument-volume-change",
+              partId: instrument.id,
+              volume
+            }, "*");
+          });
+
+          updateSlider(slider, readout, instrument.volume);
+          label.textContent = "Volume";
+          volumeControl.append(label, slider, readout);
+          row.append(name, volumeControl);
+          instrumentList.appendChild(row);
+        }
+      }
+
+      window.ButtonActionList.addMessages(window, channel, [
+        {
+          message: "mixer-state",
+          source: window.parent,
+          types: { instruments: "object" },
+          handler: "renderMixer"
+        }
+      ], { renderMixer });
+
+    })();
+  </script>
 </body>
 
 </html>
