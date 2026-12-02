@@ -8,57 +8,121 @@
   <link rel="stylesheet" href="../../assets/notation.css">
   <link rel="stylesheet" href="../../assets/interface.css">
   <link rel="stylesheet" href="../../assets/navigation.css">
+  <script src="../../assets/button-action-list.js"></script>
   <script defer src="../../assets/local-frame.js"></script>
 </head>
 
 <body>
   <div class="_header_3cc04_87">
     <div class="_headerRow_3cc04_102">
-      <span class="_titleGroup_3cc04_110"><span class="_title_3cc04_110">Layouts</span></span><span
-        class="_headerActions_3cc04_148">
-        <button type="button" class="_actionButton_1do1f_77  " data-ui="All">
-          All
-        </button>
-        <button type="button" class="_actionButton_1do1f_77  " data-ui="None">
-          None
+      <span class="_titleGroup_3cc04_110"><span class="_title_3cc04_110">Layouts</span></span>
+      <span class="_headerActions_3cc04_148">
+        <button type="button" class="_button_4hx0m_4 _sm_4hx0m_85 _defaultVariant_4hx0m_156"
+          data-ui="Export PDF" disabled>
+          Export PDF
         </button>
       </span>
     </div>
     <div class="_subtitle_3cc04_138">
-      Pick which layouts to include in the export.
+      Export the score with only the instruments and voices currently visible.
     </div>
   </div>
   <div class="_body_3cc04_187 _bodyScroll_3cc04_194 viritura-scroll">
-    <div class="_layoutList_1bsyz_71">
-      <div class="_layoutCard_1bsyz_78 _layoutCardFocused_1bsyz_121" role="button" tabindex="0">
-        <span><label class="_root_is7tv_4" for="_r_1hs_"><input id="_r_1hs_" class="_input_is7tv_20"
-              aria-label="Include Full score in export" type="checkbox" checked="" value="on"><span
-              class="_box_is7tv_32" aria-hidden="true"><svg class="_check_is7tv_65" viewBox="0 0 16 16" fill="none"
-                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3.5 8.5 6.5 11.5 12.5 4.5"></polyline>
-              </svg></span></label></span>
+    <div class="_layoutList_1bsyz_71" data-ui="Visible layouts" aria-live="polite">
+      <div class="_layoutCard_1bsyz_78">
+        <span aria-hidden="true"></span>
         <div class="_layoutCardBody_1bsyz_135">
-          <span class="_layoutName_1bsyz_142">Full score</span><span class="_layoutMeta_1bsyz_151">A4 (210 × 297 mm) · 5
-            mm staff</span>
-        </div>
-      </div>
-      <div class="_layoutCard_1bsyz_78" role="button" tabindex="0">
-        <span><label class="_root_is7tv_4" for="_r_1ht_"><input id="_r_1ht_" class="_input_is7tv_20"
-              aria-label="Include Piano in export" type="checkbox" checked="" value="on"><span class="_box_is7tv_32"
-              aria-hidden="true"><svg class="_check_is7tv_65" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-                stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3.5 8.5 6.5 11.5 12.5 4.5"></polyline>
-              </svg></span></label></span>
-        <div class="_layoutCardBody_1bsyz_135">
-          <span class="_layoutName_1bsyz_142">Piano</span><span class="_layoutMeta_1bsyz_151">A4 (210 × 297 mm) · 6.5 mm
-            staff</span>
+          <span class="_layoutName_1bsyz_142">Visible score</span>
+          <span class="_layoutMeta_1bsyz_151" data-ui="Score summary">Open a MusicXML score to prepare a PDF.</span>
+          <ul data-ui="Visible instruments"></ul>
         </div>
       </div>
     </div>
   </div>
   <div class="_footer_3cc04_208">
-    Edit page setup from <strong>Engrave</strong> mode (right-click a score row).
+    Choose <strong>Save as PDF</strong> in the print dialog. Hidden instruments and voices are excluded.
+    <p role="status" aria-live="polite" data-ui="Export status"></p>
   </div>
+  <script>
+    (() => {
+      const exportButton = document.querySelector('[data-ui="Export PDF"]');
+      const summary = document.querySelector('[data-ui="Score summary"]');
+      const instrumentList = document.querySelector('[data-ui="Visible instruments"]');
+      const status = document.querySelector('[data-ui="Export status"]');
+      let currentScoreState = null;
+      let isExporting = false;
+
+      function renderScoreState(message) {
+        if (typeof message.hasScore !== "boolean" ||
+          !Array.isArray(message.instruments) ||
+          !message.instruments.every(instrument =>
+            instrument && typeof instrument.name === "string" &&
+            typeof instrument.visibleVoices === "number"
+          ) ||
+          typeof message.pageCount !== "number") {
+          return;
+        }
+
+        currentScoreState = message;
+        summary.textContent = message.hasScore
+          ? `${message.instruments.length} visible instrument${message.instruments.length === 1 ? "" : "s"} · ${message.instruments.reduce((count, instrument) => count + instrument.visibleVoices, 0)} visible voices · ${message.pageCount} page${message.pageCount === 1 ? "" : "s"}`
+          : "No visible score is available to export.";
+        instrumentList.replaceChildren();
+        for (const instrument of message.instruments) {
+          const item = document.createElement("li");
+          item.className = "_layoutMeta_1bsyz_151";
+          item.textContent = `${instrument.name} · ${instrument.visibleVoices} visible voice${instrument.visibleVoices === 1 ? "" : "s"}`;
+          instrumentList.appendChild(item);
+        }
+        exportButton.disabled = !message.hasScore || isExporting;
+      }
+
+      window.addEventListener("message", event => {
+        if (event.source !== window.parent ||
+          !event.data ||
+          event.data.channel !== "viritura-publish") {
+          return;
+        }
+
+        if (event.data.type === "score-state") {
+          renderScoreState(event.data);
+        } else if (event.data.type === "pdf-status") {
+          isExporting = false;
+          status.textContent = event.data.message;
+          exportButton.disabled = !currentScoreState?.hasScore;
+        }
+      });
+
+      window.ButtonActionList.add(document, "click", "Export visible score as PDF", event => {
+        if (!(event.target instanceof Element) ||
+          !event.target.closest('[data-ui="Export PDF"]') ||
+          !currentScoreState?.hasScore ||
+          isExporting) {
+          return;
+        }
+
+        const printWindow = window.open("about:blank", "_blank");
+        if (!printWindow) {
+          status.textContent = "The print window was blocked. Allow pop-ups and try again.";
+          return;
+        }
+
+        window.__virituraPdfExportWindow = printWindow;
+        isExporting = true;
+        exportButton.disabled = true;
+        status.textContent = "Preparing the print view…";
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "publish-export-pdf"
+        }, "*");
+      });
+
+      window.parent.postMessage({
+        channel: "viritura-index-new",
+        type: "publish-ready"
+      }, "*");
+    })();
+  </script>
 </body>
 
 </html>
