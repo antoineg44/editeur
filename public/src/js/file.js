@@ -74,6 +74,129 @@
         window.ChordEditActions.initialize(osmd, scoreContainer);
         window.PlayActions.initialize(osmd, dependencies.horizontalMenuWindow);
 
+        const defaultPageMargins = {
+            left: osmd.EngravingRules.PageLeftMargin,
+            right: osmd.EngravingRules.PageRightMargin,
+            top: osmd.EngravingRules.PageTopMargin,
+            bottom: osmd.EngravingRules.PageBottomMargin
+        };
+        const defaultLyricsHeight = osmd.EngravingRules.LyricsHeight;
+        const defaultFontFamily = osmd.EngravingRules.DefaultFontFamily;
+        const defaultZoom = osmd.Zoom;
+
+        function applyMusicXmlLayoutSettings(xmlDocument) {
+            const getChild = (parent, name) =>
+                Array.from(parent?.children || []).find(element => element.localName === name);
+            const defaults = getChild(xmlDocument.documentElement, "defaults");
+            const scaling = getChild(defaults, "scaling");
+            const pageLayout = getChild(defaults, "page-layout");
+            const pageWidth = Number(getChild(pageLayout, "page-width")?.textContent);
+            const pageHeight = Number(getChild(pageLayout, "page-height")?.textContent);
+            if (Number.isFinite(pageWidth) && pageWidth > 0 &&
+                Number.isFinite(pageHeight) && pageHeight > 0) {
+                osmd.setCustomPageFormat(pageWidth, pageHeight);
+            } else {
+                osmd.setPageFormat("A4_P");
+            }
+
+            const pageMargins = Array.from(pageLayout?.children || [])
+                .filter(element => element.localName === "page-margins");
+            const margins = pageMargins.find(element => element.getAttribute("type") === "both") ||
+                pageMargins.find(element => element.getAttribute("type") === "odd") ||
+                pageMargins[0];
+            const readMargin = (name, fallback) => {
+                const value = Number(getChild(margins, name)?.textContent);
+                return Number.isFinite(value) && value >= 0 ? value / 10 : fallback;
+            };
+            const rules = osmd.EngravingRules;
+            rules.PageLeftMargin = readMargin("left-margin", defaultPageMargins.left);
+            rules.PageRightMargin = readMargin("right-margin", defaultPageMargins.right);
+            rules.PageTopMargin = readMargin("top-margin", defaultPageMargins.top);
+            rules.PageTopMarginNarrow = rules.PageTopMargin;
+            rules.PageBottomMargin = readMargin("bottom-margin", defaultPageMargins.bottom);
+
+            const millimeters = Number(getChild(scaling, "millimeters")?.textContent);
+            const tenths = Number(getChild(scaling, "tenths")?.textContent);
+            if (Number.isFinite(millimeters) && millimeters > 0 &&
+                Number.isFinite(tenths) && tenths > 0) {
+                osmd.Zoom = defaultZoom * (millimeters / tenths) / (6.7733 / 40);
+            } else {
+                osmd.Zoom = defaultZoom;
+            }
+
+            const lyricFont = getChild(defaults, "lyric-font");
+            const lyricFontFamily = lyricFont?.getAttribute("font-family")?.trim();
+            const lyricFontSize = Number(lyricFont?.getAttribute("font-size"));
+            osmd.setOptions({
+                defaultFontFamily: lyricFontFamily || defaultFontFamily
+            });
+            rules.LyricsHeight =
+                Number.isFinite(lyricFontSize) && lyricFontSize > 0
+                    ? lyricFontSize / 5
+                    : defaultLyricsHeight;
+        }
+
+        function createRenderMusicXmlDocument(xmlDocument) {
+            const renderDocument = xmlDocument.cloneNode(true);
+            const sourceElements = Array.from(xmlDocument.getElementsByTagName("*"));
+            const renderElements = Array.from(renderDocument.getElementsByTagName("*"));
+            if (sourceElements.length !== renderElements.length) {
+                throw new Error("Could not map the render-only MusicXML copy to its source document.");
+            }
+
+            const sourceXmlByRenderElement = new WeakMap();
+            renderElements.forEach((element, index) => {
+                sourceXmlByRenderElement.set(element, sourceElements[index]);
+            });
+
+            for (const note of renderElements.filter(element => element.localName === "note")) {
+                let part = note.parentElement;
+                while (part && part.localName !== "part") {
+                    part = part.parentElement;
+                }
+                const partId = part?.getAttribute("id");
+                if (!partId) continue;
+
+                const childText = name =>
+                    Array.from(note.children).find(element => element.localName === name)
+                        ?.textContent.trim();
+                const staffNumber = childText("staff") || "1";
+                const voiceId = childText("voice") || "1";
+                for (const lyric of Array.from(note.children).filter(element =>
+                    element.localName === "lyric"
+                )) {
+                    const verseNumber = lyric.getAttribute("number") || "1";
+                    if (!window.InstrumentActions.shouldRenderLyrics(
+                        partId,
+                        staffNumber,
+                        voiceId,
+                        verseNumber
+                    )) {
+                        lyric.remove();
+                    }
+                }
+            }
+
+            return { document: renderDocument, sourceXmlByRenderElement };
+        }
+
+        function restoreSourceXmlElements(sourceXmlByRenderElement) {
+            const measures = osmd.GraphicSheet.measureList.flat(Infinity);
+            for (const measure of measures) {
+                for (const staffEntry of measure.staffEntries || []) {
+                    for (const voiceEntry of staffEntry.graphicalVoiceEntries || []) {
+                        for (const graphicalNote of voiceEntry.notes || []) {
+                            const sourceNote = graphicalNote.sourceNote;
+                            const renderElement = sourceNote?.SourceXmlElement;
+                            const sourceElement = renderElement &&
+                                sourceXmlByRenderElement.get(renderElement);
+                            if (sourceElement) sourceNote.SourceXmlElement = sourceElement;
+                        }
+                    }
+                }
+            }
+        }
+
         async function renderMusicXmlDocument(xmlDocument, preserveScrollPosition = false) {
             const request = ++renderRequest;
             const scrollPosition = preserveScrollPosition
@@ -90,10 +213,13 @@
                     throw new Error("Le contenu de l’éditeur n’est pas un document XML valide.");
                 }
                 window.PartitionClick.setMusicXmlDocument(xmlDocument);
-                await osmd.load(xmlDocument);
+                applyMusicXmlLayoutSettings(xmlDocument);
+                const renderMusicXml = createRenderMusicXmlDocument(xmlDocument);
+                await osmd.load(renderMusicXml.document);
                 if (request !== renderRequest) return false;
                 const hideEntireScore = window.InstrumentActions.prepareHiddenInstrumentStaves(xmlDocument);
                 osmd.render();
+                restoreSourceXmlElements(renderMusicXml.sourceXmlByRenderElement);
                 window.InstrumentActions.applyHiddenVoiceVisibility();
                 window.SelectionActions.refreshVoiceHighlight();
                 window.PlayActions.onScoreRendered();
@@ -102,6 +228,7 @@
                         svg.style.visibility = "hidden";
                     }
                 }
+                dependencies.updateEngravePageSettings?.();
                 if (scrollPosition) {
                     scoreElement.scrollLeft = scrollPosition.left;
                     scoreElement.scrollTop = scrollPosition.top;
@@ -114,6 +241,7 @@
                 scoreElement.classList.remove("static-score--loaded");
                 scorePlaceholder.textContent = "Impossible d’afficher cette partition.";
                 scorePlaceholder.hidden = false;
+                dependencies.updateEngravePageSettings?.();
                 return false;
             }
         }
@@ -291,6 +419,14 @@
                 staffNumber,
                 voiceId,
                 hidden
+            );
+        },
+        setVoiceLyricsVisibility(partId, staffNumber, voiceId, visibility) {
+            return window.InstrumentActions.setVoiceLyricsVisibility(
+                partId,
+                staffNumber,
+                voiceId,
+                visibility
             );
         },
         restoreMusicXml(content) {
