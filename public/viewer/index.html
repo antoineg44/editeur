@@ -655,8 +655,266 @@
         pageBackgroundColor: "#FFFFFF"
       });
 
+      function hideEmptyInstrumentStaves() {
+        const pages = osmd.GraphicSheet.musicPages || [];
+        const svgPages = Array.from(scoreElement.querySelectorAll("svg"));
+        const pixelsPerUnit = window.opensheetmusicdisplay.unitInPixels;
+        if (pages.length !== svgPages.length) {
+          console.warn(
+            "Could not match rendered instrument staves to the OpenSheetMusicDisplay layout."
+          );
+          return;
+        }
+
+        function getInstrumentKey(instrument) {
+          return instrument?.idString || instrument;
+        }
+
+        function hasVisibleNotes(staffLine) {
+          return (staffLine.measures || []).some(measure =>
+            (measure.staffEntries || []).some(staffEntry =>
+              (staffEntry.graphicalVoiceEntries || []).some(voiceEntry =>
+                (voiceEntry.notes || []).some(graphicalNote => {
+                  if (graphicalNote.sourceNote?.isRest?.()) return false;
+                  const svgNote = graphicalNote.getSVGGElement?.();
+                  return !svgNote || svgNote.style.display !== "none";
+                })
+              )
+            )
+          );
+        }
+
+        function getStaffLineSpacing(system, index) {
+          const currentY = system.staffLines[index]?.boundingBox?.absolutePosition?.y;
+          const nextY = system.staffLines[index + 1]?.boundingBox?.absolutePosition?.y;
+          const previousY = system.staffLines[index - 1]?.boundingBox?.absolutePosition?.y;
+          const spacing = Number.isFinite(nextY - currentY)
+            ? nextY - currentY
+            : currentY - previousY;
+          if (spacing > 0) return spacing;
+          return (system.staffLines[index]?.staffHeight || 0) +
+            (system.rules?.BetweenStaffDistance || 0);
+        }
+
+        function applyVerticalOffset(element, offsetPixels) {
+          if (!element || offsetPixels <= 0) return;
+          const existingTransform = element.getAttribute("transform");
+          element.setAttribute(
+            "transform",
+            `${existingTransform ? `${existingTransform} ` : ""}translate(0 ${-offsetPixels})`
+          );
+        }
+
+        function adjustConnectors(element, removedAbovePixels) {
+          if (removedAbovePixels <= 0) return;
+          element.querySelectorAll("g.vf-connector rect").forEach(rect => {
+            const y = Number.parseFloat(rect.getAttribute("y") || "");
+            const height = Number.parseFloat(rect.getAttribute("height") || "");
+            if (!Number.isFinite(y) || !Number.isFinite(height)) return;
+            rect.setAttribute("y", String(y + removedAbovePixels));
+            rect.setAttribute("height", String(Math.max(0, height - removedAbovePixels)));
+          });
+        }
+
+        function reducePageHeight(svg, removedPixels) {
+          if (removedPixels <= 0) return;
+          const viewBox = (svg.getAttribute("viewBox") || "")
+            .trim()
+            .split(/[ ,]+/)
+            .map(Number);
+          if (viewBox.length === 4 && viewBox.every(Number.isFinite)) {
+            viewBox[3] = Math.max(1, viewBox[3] - removedPixels);
+            svg.setAttribute("viewBox", viewBox.join(" "));
+          }
+          const height = Number.parseFloat(svg.getAttribute("height") || "");
+          if (Number.isFinite(height)) {
+            svg.setAttribute("height", String(Math.max(1, height - removedPixels)));
+          }
+          const pageContainer = svg.parentElement;
+          const containerHeight = Number.parseFloat(pageContainer?.style.height || "");
+          if (Number.isFinite(containerHeight)) {
+            pageContainer.style.height = `${Math.max(1, containerHeight - removedPixels)}px`;
+          }
+        }
+
+        pages.forEach((page, pageIndex) => {
+          const systems = page.musicSystems || [];
+          const svg = svgPages[pageIndex];
+          const staffLineElements = Array.from(svg.querySelectorAll("g.staffline"));
+          const renderedStaffLines = systems.flatMap(system =>
+            system.staffLines.filter(staffLine => staffLine.parentStaff?.Visible !== false)
+          );
+          if (staffLineElements.length !== renderedStaffLines.length) {
+            console.warn(
+              "Could not match rendered instrument staves to the OpenSheetMusicDisplay layout."
+            );
+            return;
+          }
+
+          let elementIndex = 0;
+          const plans = systems.map(system => {
+            const records = system.staffLines.map(staffLine => ({
+              staffLine,
+              element: staffLine.parentStaff?.Visible === false
+                ? null
+                : staffLineElements[elementIndex++],
+              localOffsetUnits: 0
+            }));
+            const instruments = new Map();
+            records.forEach(record => {
+              const instrument = record.staffLine.parentStaff?.parentInstrument;
+              if (!record.element || !instrument) return;
+              const key = getInstrumentKey(instrument);
+              let group = instruments.get(key);
+              if (!group) {
+                group = { records: [], empty: false };
+                instruments.set(key, group);
+              }
+              group.records.push(record);
+            });
+            instruments.forEach(group => {
+              group.empty = group.records.every(({ staffLine }) =>
+                !hasVisibleNotes(staffLine)
+              );
+            });
+
+            const labels = Object.values(system.labels?.table || {})
+              .filter(entry => entry?.value?.SVGNode)
+              .map(entry => ({
+                node: entry.value.SVGNode,
+                group: instruments.get(getInstrumentKey(entry.key))
+              }));
+            const boxes = records
+              .filter(record => record.element)
+              .map(record => record.element.getBBox());
+            const range = boxes.length > 0
+              ? {
+                  top: Math.min(...boxes.map(box => box.y)),
+                  bottom: Math.max(...boxes.map(box => box.y + box.height))
+                }
+              : null;
+            return { system, records, instruments, labels, range, otherElements: [] };
+          });
+
+          const staffLineElementSet = new Set(staffLineElements);
+          const instrumentLabelSet = new Set(
+            plans.flatMap(plan => plan.labels.map(label => label.node))
+          );
+          const validPlans = plans.filter(plan => plan.range);
+          const trailingElements = [];
+          Array.from(svg.children).forEach(element => {
+            if (staffLineElementSet.has(element) || instrumentLabelSet.has(element)) return;
+            const box = element.getBBox();
+            const centerY = box.y + box.height / 2;
+            let closestPlan = null;
+            let closestDistance = Number.POSITIVE_INFINITY;
+            validPlans.forEach(plan => {
+              const distance = centerY < plan.range.top
+                ? plan.range.top - centerY
+                : centerY > plan.range.bottom
+                  ? centerY - plan.range.bottom
+                  : 0;
+              if (distance < closestDistance) {
+                closestPlan = plan;
+                closestDistance = distance;
+              }
+            });
+            const tolerance = closestPlan
+              ? Math.max(25, (closestPlan.range.bottom - closestPlan.range.top) * 0.25)
+              : 0;
+            if (closestPlan && closestDistance <= tolerance) {
+              closestPlan.otherElements.push(element);
+            } else if (
+              validPlans.length > 0 &&
+              centerY > validPlans[validPlans.length - 1].range.bottom
+            ) {
+              trailingElements.push(element);
+            }
+          });
+
+          let pageOffsetUnits = 0;
+          plans.forEach(plan => {
+            let localOffsetUnits = 0;
+            plan.records.forEach((record, index) => {
+              const key = getInstrumentKey(record.staffLine.parentStaff?.parentInstrument);
+              const empty = plan.instruments.get(key)?.empty || false;
+              record.localOffsetUnits = localOffsetUnits;
+              if (empty) {
+                if (record.element) record.element.style.display = "none";
+                localOffsetUnits += getStaffLineSpacing(plan.system, index);
+                return;
+              }
+              if (!record.element) return;
+              adjustConnectors(record.element, localOffsetUnits * pixelsPerUnit);
+              applyVerticalOffset(
+                record.element,
+                (pageOffsetUnits + localOffsetUnits) * pixelsPerUnit
+              );
+            });
+
+            plan.labels.forEach(({ node, group }) => {
+              if (group?.empty) {
+                node.style.display = "none";
+                return;
+              }
+              const record = group?.records[0];
+              if (record) {
+                applyVerticalOffset(
+                  node,
+                  (pageOffsetUnits + record.localOffsetUnits) * pixelsPerUnit
+                );
+              }
+            });
+            const hasVisibleStaffLine = plan.records.some(record => {
+              const key = getInstrumentKey(record.staffLine.parentStaff?.parentInstrument);
+              return record.element && !plan.instruments.get(key)?.empty;
+            });
+            if (!hasVisibleStaffLine) {
+              plan.otherElements.forEach(element => {
+                element.style.display = "none";
+              });
+            } else {
+              plan.otherElements.forEach(element => {
+                applyVerticalOffset(element, pageOffsetUnits * pixelsPerUnit);
+              });
+            }
+            pageOffsetUnits += localOffsetUnits;
+          });
+
+          trailingElements.forEach(element => {
+            applyVerticalOffset(element, pageOffsetUnits * pixelsPerUnit);
+          });
+          reducePageHeight(svg, pageOffsetUnits * pixelsPerUnit);
+        });
+      }
+
       function postDisplayState() {
         displayController?.postState();
+      }
+
+      function waitForScoreRender() {
+        return new Promise((resolve, reject) => {
+          let settleTimeout;
+          const renderTimeout = setTimeout(() => {
+            observer.disconnect();
+            clearTimeout(settleTimeout);
+            reject(new Error("Le rendu de la partition ne s’est pas terminé."));
+          }, 30000);
+          const observer = new MutationObserver(() => {
+            clearTimeout(settleTimeout);
+            settleTimeout = setTimeout(() => {
+              observer.disconnect();
+              clearTimeout(renderTimeout);
+              resolve();
+            }, 200);
+          });
+          observer.observe(scoreElement, {
+            attributes: true,
+            attributeFilter: ["height", "viewBox"],
+            childList: true,
+            subtree: true
+          });
+        });
       }
 
       function postTransposeState() {
@@ -740,11 +998,22 @@
       async function renderCurrentScore() {
         if (!currentXmlDocument) return;
         window.ViewerPlayback?.onScoreLoading();
-        await osmd.load(currentXmlDocument);
+        const renderDocument = displayController?.createRenderDocument(currentXmlDocument) ||
+          currentXmlDocument;
+        await osmd.load(renderDocument);
+        const engravingRules = osmd.EngravingRules;
+        engravingRules.PageLeftMargin = 5;
+        engravingRules.PageRightMargin = 5;
+        engravingRules.PageTopMargin = 5;
+        engravingRules.PageTopMarginNarrow = 5;
+        engravingRules.PageBottomMargin = 5;
         scoreElement.querySelectorAll("svg").forEach(svg => svg.remove());
         const hideEntireScore = displayController?.prepareHiddenStaves() || false;
+        const scoreRender = waitForScoreRender();
         osmd.render();
         displayController?.applyHiddenVoices();
+        await scoreRender;
+        hideEmptyInstrumentStaves();
         if (hideEntireScore) {
           scoreElement.querySelectorAll("svg").forEach(svg => {
             svg.style.visibility = "hidden";
