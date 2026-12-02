@@ -274,8 +274,10 @@
             let setupInstrumentNames = ["Piano"];
             let setupInstrumentVoices = {};
             let setupHiddenVoices = {};
+            let setupVoiceLyricsVisibility = {};
             let activeInstrumentSettingsName = null;
             let pendingInstrumentSettingsConfiguration = null;
+            let instrumentSettingsDialogLoaded = false;
 
             function sendInstrumentSettingsConfiguration(configuration) {
                 if (!configuration) return;
@@ -288,9 +290,10 @@
                 }, "*");
             }
 
-            instrumentSettingsDialogFrame.addEventListener("load", () =>
-                sendInstrumentSettingsConfiguration(pendingInstrumentSettingsConfiguration)
-            );
+            instrumentSettingsDialogFrame.addEventListener("load", () => {
+                instrumentSettingsDialogLoaded = true;
+                sendInstrumentSettingsConfiguration(pendingInstrumentSettingsConfiguration);
+            });
 
             function openToolbarOptions(menu, message) {
                 const frame = menuOverlays[menu];
@@ -422,7 +425,7 @@
                 instrumentSettingsDialogFrame.hidden = false;
                 if (!instrumentSettingsDialogFrame.hasAttribute("src")) {
                     instrumentSettingsDialogFrame.src = instrumentSettingsDialogFrame.dataset.src;
-                } else if (instrumentSettingsDialogFrame.contentDocument?.readyState === "complete") {
+                } else if (instrumentSettingsDialogLoaded) {
                     sendInstrumentSettingsConfiguration(configuration);
                 }
             }
@@ -439,11 +442,12 @@
                     type: "setup-instruments-update",
                     instruments: setupInstrumentNames,
                     voices: setupInstrumentVoices,
-                    hiddenVoices: setupHiddenVoices
+                    hiddenVoices: setupHiddenVoices,
+                    lyricsVisibility: setupVoiceLyricsVisibility
                 }, "*");
             }
 
-            function replaceSetupInstrumentList(instruments, voices = {}, hiddenVoices = {}) {
+            function replaceSetupInstrumentList(instruments, voices = {}, hiddenVoices = {}, lyricsVisibility = {}) {
                 if (!Array.isArray(instruments) ||
                     !instruments.every(name => typeof name === "string") ||
                     !voices || typeof voices !== "object" || Array.isArray(voices) ||
@@ -452,13 +456,20 @@
                             staff && typeof staff.partId === "string" &&
                             typeof staff.staffNumber === "string" && typeof staff.label === "string" &&
                             Array.isArray(staff.voices) &&
-                            staff.voices.every(voice => typeof voice === "string")
+                            staff.voices.every(voice => typeof voice === "string") &&
+                            Array.isArray(staff.lyricVoices) &&
+                            staff.lyricVoices.every(voice => typeof voice === "string")
                         )
                     ) ||
                     !hiddenVoices || typeof hiddenVoices !== "object" ||
                     Array.isArray(hiddenVoices) ||
                     !Object.values(hiddenVoices).every(items =>
                         Array.isArray(items) && items.every(voice => typeof voice === "string")
+                    ) ||
+                    !lyricsVisibility || typeof lyricsVisibility !== "object" ||
+                    Array.isArray(lyricsVisibility) ||
+                    !Object.values(lyricsVisibility).every(visibility =>
+                        ["all", "none", "first"].includes(visibility)
                     )) {
                     throw new TypeError("Setup instrument names and voice lists must be valid.");
                 }
@@ -466,13 +477,133 @@
                 setupInstrumentVoices = Object.fromEntries(
                     Object.entries(voices).map(([name, staves]) => [
                         name,
-                        staves.map(staff => ({ ...staff, voices: staff.voices.slice() }))
+                        staves.map(staff => ({
+                            ...staff,
+                            voices: staff.voices.slice(),
+                            lyricVoices: staff.lyricVoices.slice()
+                        }))
                     ])
                 );
                 setupHiddenVoices = Object.fromEntries(
                     Object.entries(hiddenVoices).map(([name, items]) => [name, items.slice()])
                 );
+                setupVoiceLyricsVisibility = { ...lyricsVisibility };
                 postSetupInstrumentList();
+            }
+
+            function getPublishScoreState() {
+                const reviewContent = window.FileActions.getReviewContent();
+                const pageCount = document.querySelectorAll("#musicxml-score svg").length;
+                const instruments = setupInstrumentNames.flatMap(name => {
+                    const staves = setupInstrumentVoices[name.trim().toLocaleLowerCase()] || [];
+                    let visibleStaffCount = 0;
+                    let visibleVoices = 0;
+                    for (const staff of staves) {
+                        const hiddenVoiceIds = new Set(
+                            setupHiddenVoices[JSON.stringify([staff.partId, staff.staffNumber])] || []
+                        );
+                        const staffVisibleVoices = staff.voices.filter(voice =>
+                            !hiddenVoiceIds.has(voice)
+                        );
+                        if (staff.voices.length === 0 || staffVisibleVoices.length > 0) {
+                            visibleStaffCount++;
+                        }
+                        visibleVoices += staffVisibleVoices.length;
+                    }
+                    return visibleStaffCount > 0
+                        ? [{ name, visibleVoices }]
+                        : [];
+                });
+                const hasScore = Boolean(
+                    reviewContent?.current &&
+                    pageCount > 0 &&
+                    instruments.length > 0
+                );
+                return { hasScore, instruments, pageCount };
+            }
+
+            function sendPublishScoreState(target = publishFrame.contentWindow) {
+                target.postMessage({
+                    channel: "viritura-publish",
+                    type: "score-state",
+                    ...getPublishScoreState()
+                }, "*");
+            }
+
+            function sendPublishPdfStatus(target, message) {
+                target.postMessage({
+                    channel: "viritura-publish",
+                    type: "pdf-status",
+                    message
+                }, "*");
+            }
+
+            function exportVisibleScorePdf(event) {
+                const printWindow = event.source.__virituraPdfExportWindow;
+                if (!printWindow || printWindow.closed) {
+                    sendPublishPdfStatus(event.source, "Could not open the print window. Allow pop-ups and try again.");
+                    return;
+                }
+
+                const scoreState = getPublishScoreState();
+                const scoreSvgs = Array.from(
+                    document.querySelectorAll("#musicxml-score svg")
+                );
+                if (!scoreState.hasScore || scoreSvgs.length === 0) {
+                    sendPublishPdfStatus(event.source, "Open a score with visible instruments before exporting.");
+                    printWindow.close();
+                    return;
+                }
+
+                try {
+                    const printDocument = printWindow.document;
+                    printDocument.open();
+                    printDocument.write(
+                        "<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\">" +
+                        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">" +
+                        "<title>Partition</title></head><body><main id=\"score\"></main></body></html>"
+                    );
+                    printDocument.close();
+
+                    const stylesheet = printDocument.createElement("link");
+                    stylesheet.rel = "stylesheet";
+                    stylesheet.href = new URL("./assets/notation.css", window.location.href).href;
+                    stylesheet.addEventListener("load", () => {
+                        const printStyles = printDocument.createElement("style");
+                        printStyles.textContent =
+                            "@page{size:A4 portrait;margin:0}" +
+                            "html,body{margin:0;padding:0;background:#fff}" +
+                            "#score{width:210mm;margin:0 auto}" +
+                            "#score svg{display:block;width:210mm;height:auto;max-width:none;" +
+                            "margin:0;background:#fff;break-after:page;page-break-after:always}" +
+                            "#score svg:last-child{break-after:auto;page-break-after:auto}";
+                        printDocument.head.appendChild(printStyles);
+                        const score = printDocument.getElementById("score");
+                        for (const svg of scoreSvgs) {
+                            score.appendChild(svg.cloneNode(true));
+                        }
+
+                        printWindow.addEventListener("afterprint", () => printWindow.close(), { once: true });
+                        printDocument.fonts.ready.then(() => {
+                            sendPublishPdfStatus(event.source, "The print window is ready. Choose Save as PDF to create the file.");
+                            printWindow.print();
+                        }).catch(error => {
+                            console.error("Could not load notation fonts for the PDF print view.", error);
+                            sendPublishPdfStatus(event.source, "Could not prepare notation fonts for printing.");
+                            printWindow.close();
+                        });
+                    }, { once: true });
+                    stylesheet.addEventListener("error", () => {
+                        console.error("Could not load the notation stylesheet for the PDF print view.");
+                        sendPublishPdfStatus(event.source, "Could not load notation styles for printing.");
+                        printWindow.close();
+                    }, { once: true });
+                    printDocument.head.appendChild(stylesheet);
+                } catch (error) {
+                    console.error("Could not prepare the PDF print view.", error);
+                    sendPublishPdfStatus(event.source, "Could not prepare the print view.");
+                    printWindow.close();
+                }
             }
 
             function hideInstrumentsDialog() {
@@ -880,6 +1011,24 @@
                         postSetupInstrumentList();
                     }
                 },
+                setSetupVoiceLyricsVisibility: function setSetupVoiceLyricsVisibility(event, message) {
+                    try {
+                        window.FileActions.setVoiceLyricsVisibility(
+                            message.partId,
+                            message.staffNumber,
+                            message.voiceId,
+                            message.visibility
+                        ).catch(error => {
+                            console.error("Could not change voice lyrics visibility.", error);
+                            window.alert(`Impossible de modifier l’affichage des paroles : ${error.message}`);
+                            postSetupInstrumentList();
+                        });
+                    } catch (error) {
+                        console.error("Could not change voice lyrics visibility.", error);
+                        window.alert(`Impossible de modifier l’affichage des paroles : ${error.message}`);
+                        postSetupInstrumentList();
+                    }
+                },
                 reorderSetupInstruments: async function reorderSetupInstruments(event, message) {
                     try {
                         const instrumentOrder = JSON.parse(message.instrumentOrder);
@@ -1114,6 +1263,13 @@
                     rollFrame.hidden = true;
                     reviewFrame.hidden = true;
                     publishFrame.hidden = false;
+                    sendPublishScoreState();
+                },
+                sendPublishScoreState: function sendPublishScoreStateAction(event) {
+                    sendPublishScoreState(event.source);
+                },
+                exportVisibleScorePdf: function exportVisibleScorePdfAction(event) {
+                    exportVisibleScorePdf(event);
                 },
                 selectSettingsActivity: function selectSettingsActivity(event, message) {
                     if (message.wasSelected && !screenPanel.hidden) {
@@ -1147,6 +1303,8 @@
                 { message: "toolbar-placement-cancel", source: menuOverlays.dots.contentWindow, handler: "cancelToolbarPlacement" },
                 { message: "toolbar-placement-cancel", source: menuOverlays.grace.contentWindow, handler: "cancelToolbarPlacement" },
                 { message: "toolbar-placement-cancel", source: menuOverlays.voice.contentWindow, handler: "cancelToolbarPlacement" },
+                { message: "publish-ready", source: publishFrame.contentWindow, handler: "sendPublishScoreState" },
+                { message: "publish-export-pdf", source: publishFrame.contentWindow, handler: "exportVisibleScorePdf" },
                 { message: "menu-open", data: { menu: "dots" }, source: horizontalMenuFrame.contentWindow, handler: "openDotsMenu" },
                 { message: "menu-open", data: { menu: "grace" }, source: horizontalMenuFrame.contentWindow, handler: "openGraceMenu" },
                 { message: "menu-open", data: { menu: "voice" }, source: horizontalMenuFrame.contentWindow, handler: "openVoiceMenu" },
@@ -1161,6 +1319,7 @@
                 { message: "setup-instruments-ready", source: setupFrame.contentWindow, handler: "syncSetupInstruments" },
                 { message: "setup-instrument-settings", types: { instrumentName: "string" }, source: setupFrame.contentWindow, handler: "openInstrumentSettings" },
                 { message: "setup-voice-visibility", types: { partId: "string", staffNumber: "string", voiceId: "string", hidden: "boolean" }, source: setupFrame.contentWindow, handler: "setSetupVoiceVisibility" },
+                { message: "setup-voice-lyrics-visibility", types: { partId: "string", staffNumber: "string", voiceId: "string", visibility: "string" }, source: setupFrame.contentWindow, handler: "setSetupVoiceLyricsVisibility" },
                 { message: "setup-instrument-order", types: { instrumentOrder: "string" }, source: setupFrame.contentWindow, handler: "reorderSetupInstruments" },
                 { message: "instruments-dialog-close", source: instrumentsDialogFrame.contentWindow, handler: "closeInstrumentsDialog" },
                 { message: "instrument-selected", types: { name: "string", defaults: "object" }, source: instrumentsDialogFrame.contentWindow, handler: "addInstrument" },
@@ -1219,6 +1378,9 @@
                 editorWindow: editFrame.contentWindow,
                 horizontalMenuWindow: horizontalMenuFrame.contentWindow,
                 updateSetupInstruments: replaceSetupInstrumentList,
+                updateEngravePageSettings: function updateEngravePageSettings() {
+                    window.ConfigFileActions.refreshPageSettings();
+                },
                 selectEditActivity: function selectEditActivity() {
                     messageActionHandlers.selectEditActivity(null, { wasSelected: false });
                 },
@@ -1231,7 +1393,7 @@
                     }, "*");
                 }
             });
-            window.ConfigFileActions.initialize(setupFrame);
+            window.ConfigFileActions.initialize(setupFrame, engraveFrame);
             window.LyricEditActions.initialize(
                 document.getElementById("musicxml-score")
             );
