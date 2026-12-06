@@ -435,7 +435,16 @@
             openedSourceSaveUrl = params.get("save_url")?.trim() || "";
 
             try {
-                const response = await fetch(lien, { credentials: "omit" });
+                let response;
+                if (openedSourceFileId !== null && openedSourceSaveUrl) {
+                    const proxyUrl = new URL(openedSourceSaveUrl, window.location.href);
+                    proxyUrl.searchParams.set("action", "musicxml_load");
+                    proxyUrl.searchParams.set("id", String(openedSourceFileId));
+                    response = await fetch(proxyUrl, { credentials: "include" });
+                } else {
+                    response = await fetch(lien, { credentials: "omit" });
+                }
+
                 if (!response.ok) {
                     throw new Error(`Impossible de charger le fichier MusicXML (HTTP ${response.status}).`);
                 }
