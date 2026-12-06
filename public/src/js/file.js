@@ -3,8 +3,11 @@
 (() => {
     let updateCurrentMusicXml = null;
     let restoreCurrentMusicXml = null;
+    let saveOpenedSourceMusicXml = null;
     let originalMusicXml = null;
     let currentMusicXml = null;
+    let openedSourceFileId = null;
+    let openedSourceSaveUrl = "";
 
     function installMenuFilePicker() {
         const scorePicker = document.createElement("input");
@@ -385,6 +388,70 @@
             recordEditorChange,
             recordEditorDraft
         });
+
+        async function saveOpenedMusicXml() {
+            if (!openedSourceFileId || !openedSourceSaveUrl) {
+                window.alert("Ce MusicXML n’a pas été ouvert depuis la bibliothèque. Utilisez plutôt Enregistrer sous.");
+                return false;
+            }
+            if (typeof currentMusicXml !== "string" || currentMusicXml === "") {
+                window.alert("Aucun contenu MusicXML disponible à enregistrer.");
+                return false;
+            }
+
+            try {
+                const body = new FormData();
+                body.append("action", "musicxml_save");
+                body.append("id", String(openedSourceFileId));
+                body.append("content", currentMusicXml);
+
+                const response = await fetch(openedSourceSaveUrl, {
+                    method: "POST",
+                    body,
+                    credentials: "include"
+                });
+                const payload = await response.json().catch(() => null);
+                if (!response.ok || !payload?.success) {
+                    throw new Error(payload?.message || `HTTP ${response.status}`);
+                }
+
+                originalMusicXml = currentMusicXml;
+                window.alert("Fichier MusicXML enregistré.");
+                return true;
+            } catch (error) {
+                console.error("Could not save the original MusicXML file.", error);
+                window.alert(`Impossible d’enregistrer le fichier MusicXML : ${error.message}`);
+                return false;
+            }
+        }
+
+        async function loadMusicXmlFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const lien = params.get("lien")?.trim();
+            if (!lien) return;
+
+            const fileId = Number(params.get("file_id") || "");
+            openedSourceFileId = Number.isInteger(fileId) && fileId > 0 ? fileId : null;
+            openedSourceSaveUrl = params.get("save_url")?.trim() || "";
+
+            try {
+                const response = await fetch(lien, { credentials: "omit" });
+                if (!response.ok) {
+                    throw new Error(`Impossible de charger le fichier MusicXML (HTTP ${response.status}).`);
+                }
+                const content = await response.text();
+                if (!content.trim()) {
+                    throw new Error("Le fichier MusicXML distant est vide.");
+                }
+                const name = params.get("name")?.trim() || lien.split("/").pop() || "score.musicxml";
+                openMusicXmlInEditor(null, { name, content });
+            } catch (error) {
+                console.error("Could not load the MusicXML file from the URL.", error);
+                window.alert(`Impossible de charger le fichier MusicXML : ${error.message}`);
+            }
+        }
+
+        loadMusicXmlFromUrl();
     }
 
     window.FileActions = Object.freeze({
