@@ -1286,11 +1286,15 @@
                         console.error("Could not restore the selected MusicXML history entry.", error);
                         window.alert("Impossible de restaurer cette version MusicXML.");
                     });
-                }
+                },
+                saveOpenedMusicXml: function saveOpenedMusicXmlAction() {
+                    window.FileActions.saveOpenedMusicXml();
+                },
             };
 
             const messageActions = [
                 { message: "menu-open", data: { menu: "file" }, source: horizontalMenuFrame.contentWindow, handler: "openFileMenu" },
+                { message: "save-musicxml", source: menuOverlays.file.contentWindow, handler: "saveOpenedMusicXml" },
                 { message: "menu-open", data: { menu: "edit" }, source: horizontalMenuFrame.contentWindow, handler: "openEditMenu" },
                 { message: "menu-open", data: { menu: "view" }, source: horizontalMenuFrame.contentWindow, handler: "openViewMenu" },
                 { message: "menu-open", data: { menu: "help" }, source: horizontalMenuFrame.contentWindow, handler: "openHelpMenu" },
