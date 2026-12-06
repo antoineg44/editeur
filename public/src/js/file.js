@@ -390,6 +390,12 @@
         });
 
         async function saveOpenedMusicXml() {
+            console.log("[file] saveOpenedMusicXml called", {
+                fileId: openedSourceFileId,
+                saveUrl: openedSourceSaveUrl,
+                contentPresent: typeof currentMusicXml === "string",
+                contentLength: typeof currentMusicXml === "string" ? currentMusicXml.length : 0
+            });
             if (!openedSourceFileId || !openedSourceSaveUrl) {
                 window.alert("Ce MusicXML n’a pas été ouvert depuis la bibliothèque. Utilisez plutôt Enregistrer sous.");
                 return false;
@@ -405,12 +411,28 @@
                 body.append("id", String(openedSourceFileId));
                 body.append("content", currentMusicXml);
 
+                console.log("[file] POST musicxml_save", {
+                    url: openedSourceSaveUrl,
+                    fileId: openedSourceFileId,
+                    contentLength: currentMusicXml.length
+                });
                 const response = await fetch(openedSourceSaveUrl, {
                     method: "POST",
                     body,
                     credentials: "include"
                 });
-                const payload = await response.json().catch(() => null);
+                console.log("[file] POST response", {
+                    status: response.status,
+                    statusText: response.statusText,
+                    type: response.type,
+                    redirected: response.redirected,
+                    url: response.url
+                });
+                const payload = await response.json().catch((error) => {
+                    console.error("[file] Could not parse JSON save response", error);
+                    return null;
+                });
+                console.log("[file] POST payload", payload);
                 if (!response.ok || !payload?.success) {
                     throw new Error(payload?.message || `HTTP ${response.status}`);
                 }
@@ -433,6 +455,12 @@
             const fileId = Number(params.get("file_id") || "");
             openedSourceFileId = Number.isInteger(fileId) && fileId > 0 ? fileId : null;
             openedSourceSaveUrl = params.get("save_url")?.trim() || "";
+            console.log("[file] Remote source parameters", {
+                lien,
+                fileId: openedSourceFileId,
+                saveUrl: openedSourceSaveUrl,
+                name: params.get("name")
+            });
 
             try {
                 let response;

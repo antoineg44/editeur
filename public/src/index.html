@@ -1286,8 +1286,17 @@
                         window.alert("Impossible de restaurer cette version MusicXML.");
                     });
                 },
-                saveOpenedMusicXml: function saveOpenedMusicXmlAction() {
-                    window.FileActions.saveOpenedMusicXml();
+                saveOpenedMusicXml: function saveOpenedMusicXmlAction(event) {
+                    console.log("[index] save-musicxml message received", {
+                        source: event?.source,
+                        fileId: new URLSearchParams(window.location.search).get("file_id"),
+                        saveUrl: new URLSearchParams(window.location.search).get("save_url")
+                    });
+                    Promise.resolve(window.FileActions.saveOpenedMusicXml()).then(success => {
+                        console.log("[index] save-musicxml result", success);
+                    }).catch(error => {
+                        console.error("[index] save-musicxml failed", error);
+                    });
                 },
             };
 

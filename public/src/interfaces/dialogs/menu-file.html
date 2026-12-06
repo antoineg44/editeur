@@ -60,8 +60,16 @@
 <script src="../../js/file.js"></script>
 <script>
   window.ButtonActionList.add(document, "click", "Save opened MusicXML", event => {
-    if (!(event.target instanceof Element)) return;
-    if (!event.target.closest('[data-ui^="SaveCtrl+S"]')) return;
+    console.log("[file-menu] Save click received", event.target);
+    if (!(event.target instanceof Element)) {
+      console.warn("[file-menu] Save click target is not an Element");
+      return;
+    }
+    if (!event.target.closest('[data-ui^="SaveCtrl+S"]')) {
+      console.debug("[file-menu] Save click did not match the Save item");
+      return;
+    }
+    console.log("[file-menu] Sending save-musicxml to parent");
     window.parent.postMessage({
       channel: "viritura-index-new",
       type: "save-musicxml"
