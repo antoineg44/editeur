@@ -444,7 +444,7 @@
                 } else {
                     response = await fetch(lien, { credentials: "omit" });
                 }
-
+                
                 if (!response.ok) {
                     throw new Error(`Impossible de charger le fichier MusicXML (HTTP ${response.status}).`);
                 }
@@ -460,6 +460,7 @@
             }
         }
 
+        saveOpenedSourceMusicXml = saveOpenedMusicXml;
         loadMusicXmlFromUrl();
     }
 
@@ -504,6 +505,12 @@
                 voiceId,
                 visibility
             );
+        },
+        saveOpenedMusicXml() {
+            if (!saveOpenedSourceMusicXml) {
+                throw new Error("FileActions must be initialized before saving.");
+            }
+            return saveOpenedSourceMusicXml();
         },
         restoreMusicXml(content) {
             if (typeof content !== "string") {
