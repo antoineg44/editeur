@@ -41,7 +41,7 @@
 </div>
 <div role="separator" aria-orientation="horizontal" class="_separator_oip4i_103">
 </div>
-<div role="menuitem" class="_menuItem_oip4i_60" tabindex="-1" data-orientation="vertical" data-radix-collection-item="" data-ui="SaveCtrl+S">
+<div role="menuitem" id="save-musicxml-action" class="_menuItem_oip4i_60" tabindex="-1" data-orientation="vertical" data-radix-collection-item="" data-ui="SaveCtrl+S">
 <span>Save</span><span class="_shortcut_oip4i_87">Ctrl+S</span>
 </div>
 <div role="menuitem" class="_menuItem_oip4i_60" tabindex="-1" data-orientation="vertical" data-radix-collection-item="" data-ui="Save AsCtrl+Shift+S">
@@ -59,17 +59,9 @@
 </div>
 <script src="../../js/file.js"></script>
 <script>
-  window.ButtonActionList.add(document, "click", "Save opened MusicXML", event => {
-    console.log("[file-menu] Save click received", event.target);
-    if (!(event.target instanceof Element)) {
-      console.warn("[file-menu] Save click target is not an Element");
-      return;
-    }
-    if (!event.target.closest('[data-ui^="SaveCtrl+S"]')) {
-      console.debug("[file-menu] Save click did not match the Save item");
-      return;
-    }
-    console.log("[file-menu] Sending save-musicxml to parent");
+  const saveAction = document.getElementById("save-musicxml-action");
+  saveAction?.addEventListener("click", () => {
+    console.log("[file-menu] Save click received");
     window.parent.postMessage({
       channel: "viritura-index-new",
       type: "save-musicxml"
