@@ -60,6 +60,15 @@
 </div>
 <script src="../../js/file.js"></script>
 <script>
+  window.ButtonActionList.add(document, "click", "Save opened MusicXML", event => {
+    if (!(event.target instanceof Element)) return;
+    if (!event.target.closest('[data-ui^="SaveCtrl+S"]')) return;
+    window.parent.postMessage({
+      channel: "viritura-index-new",
+      type: "save-musicxml"
+    }, "*");
+  });
+
   window.ButtonActionList.add(document, "click", "Dismiss file menu", () => {
     window.parent.postMessage({
       channel: "viritura-index-new",
