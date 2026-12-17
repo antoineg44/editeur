@@ -140,6 +140,22 @@
         return null;
     }
 
+    function findGraphicalMeasureAtPosition(svg, measure, clientY) {
+        const measureNumber = String(measure.measureNumber);
+        const candidates = Array.from(svg.querySelectorAll("g.vf-measure"))
+            .filter(element => element.id === measureNumber);
+        if (!candidates.length) return null;
+
+        return candidates.reduce((closest, candidate) => {
+            const bounds = candidate.getBoundingClientRect();
+            const distance = Math.abs(bounds.top + bounds.height / 2 - clientY);
+            if (!closest || distance < closest.distance) {
+                return { element: candidate, distance };
+            }
+            return closest;
+        }, null)?.element || null;
+    }
+
     function getTimeInMeasure(measure, clickX) {
         const entries = measure.staffEntries
             .map(entry => {
@@ -440,7 +456,11 @@
             findClickedSourceElement(target, measureXmlElement, partStaff?.staffNumber || 1);
         if (!location && !xmlElement) return null;
         const graphicalElement = clickedNote?.graphicalElement ||
-            target.closest('g[class*="vf-"]') || target.closest("g.staffline");
+            target.closest('g[class*="vf-"]') ||
+            (location
+                ? findGraphicalMeasureAtPosition(svg, location.measure, event.clientY)
+                : null) ||
+            target.closest("g.staffline");
         if (xmlElement && graphicalElement) {
             for (let current = target; current && current !== svg; current = current.parentElement) {
                 sourceXmlByGraphicalElement.set(current, xmlElement);
