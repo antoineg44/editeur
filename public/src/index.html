@@ -1108,7 +1108,12 @@
                     engraveFrame.title = "Properties screen";
                 },
                 showReviewPartition: function showReviewPartition() {
-                    reviewFrame.src = reviewTabSources.Partition;
+                    if (reviewFrame.getAttribute("src") === reviewTabSources.Partition) {
+                        sendReviewComparison();
+                    } else {
+                        reviewFrame.addEventListener("load", sendReviewComparison, { once: true });
+                        reviewFrame.src = reviewTabSources.Partition;
+                    }
                     reviewFrame.title = "Review — Partition";
                 },
                 showReviewMusicXML: function showReviewMusicXML() {
@@ -1233,7 +1238,12 @@
                         screenPanel.hidden = true;
                         return;
                     }
-                    if (!reviewFrame.hasAttribute("src")) reviewFrame.src = reviewFrame.dataset.src;
+                    if (!reviewFrame.hasAttribute("src")) {
+                        reviewFrame.addEventListener("load", sendReviewComparison, { once: true });
+                        reviewFrame.src = reviewFrame.dataset.src;
+                    } else {
+                        sendReviewComparison();
+                    }
                     screenPanel.hidden = false;
                     writeFrame.hidden = true;
                     editFrame.hidden = true;
@@ -1243,9 +1253,6 @@
                     rollFrame.hidden = true;
                     reviewFrame.hidden = false;
                     publishFrame.hidden = true;
-                    if (reviewFrame.getAttribute("src") === reviewTabSources.MusicXML) {
-                        sendReviewComparison();
-                    }
                 },
                 selectPublishActivity: function selectPublishActivity(event, message) {
                     if (message.wasSelected && !screenPanel.hidden) {
