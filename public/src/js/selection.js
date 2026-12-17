@@ -2,6 +2,7 @@
 
 (() => {
     const selectedNoteClass = "viritura-selected-note";
+    const selectedMeasureClass = "viritura-selected-measure";
     const activeVoiceClass = "viritura-active-voice";
     const selectedNotes = new Set();
     const selectionOverlayGroups = new Map();
@@ -140,6 +141,14 @@
             }
 
             #musicxml-score .${selectedNoteClass} [stroke]:not([stroke="none"]) {
+                stroke: #ff0000 !important;
+            }
+
+            #musicxml-score .${selectedMeasureClass} [fill]:not([fill="none"]) {
+                fill: #ff0000 !important;
+            }
+
+            #musicxml-score .${selectedMeasureClass} [stroke]:not([stroke="none"]) {
                 stroke: #ff0000 !important;
             }
 
@@ -312,9 +321,18 @@
         if (notes.size) window.NotePlacementActions.cancel();
         if (notes.size) clearToolbarSelection = false;
         for (const note of selectedNotes) {
-            if (!notes.has(note)) note.classList.remove(selectedNoteClass);
+            if (!notes.has(note)) {
+                note.classList.remove(selectedNoteClass, selectedMeasureClass);
+            }
         }
-        for (const note of notes) note.classList.add(selectedNoteClass);
+        for (const note of notes) {
+            const sourceElement = window.PartitionClick.getSourceXmlElement(note);
+            note.classList.add(
+                getLocalName(sourceElement) === "measure"
+                    ? selectedMeasureClass
+                    : selectedNoteClass
+            );
+        }
 
         selectedNotes.clear();
         for (const note of notes) selectedNotes.add(note);
@@ -557,7 +575,11 @@
             clearMarquee();
         }
 
-        graphicalElement.classList.add(selectedNoteClass);
+        graphicalElement.classList.add(
+            getLocalName(sourceElement) === "measure"
+                ? selectedMeasureClass
+                : selectedNoteClass
+        );
         selectedNotes.add(graphicalElement);
         syncToolbarSelection();
     }
