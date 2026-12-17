@@ -26,6 +26,7 @@
     <script src="./js/chord-edit.js"></script>
     <script src="./js/text-insert.js"></script>
     <script src="./js/note-placement.js"></script>
+    <script src="./js/elements/clef.js"></script>
 </head>
 
 <body id="app">
@@ -686,6 +687,11 @@
                 moveToolbarPlacementPointer: function moveToolbarPlacementPointerAction(event, message) {
                     moveToolbarPlacementPointer(event, message);
                 },
+                setClefPlacement: function setClefPlacementAction(event, message) {
+                    if (message.active) window.NotePlacementActions.cancel();
+                    if (message.active) window.ClefActions.start(message.clef);
+                    else window.ClefActions.cancel();
+                },
                 cancelToolbarPlacement: function cancelToolbarPlacementAction() {
                     cancelToolbarPlacement();
                 },
@@ -1318,6 +1324,7 @@
                 { message: "write-component-update", types: { path: "string", value: "string", attribute: "string" }, source: writeFrame.contentWindow, handler: "editSelectedXmlComponent" },
                 { message: "write-convert-text-to-chord", source: writeFrame.contentWindow, handler: "convertSelectedTextToChord" },
                 { message: "toolbar-placement", types: { action: "string", duration: "string", dotCount: "number", rest: "boolean", graceType: "string", accidental: "string", voice: "string", clientX: "number", clientY: "number" }, source: horizontalMenuFrame.contentWindow, handler: "setToolbarPlacement" },
+                { message: "clef-placement", types: { clef: "string", active: "boolean" }, source: writeFrame.contentWindow, handler: "setClefPlacement" },
                 { message: "toolbar-placement-pointer", types: { clientX: "number", clientY: "number" }, source: horizontalMenuFrame.contentWindow, handler: "moveToolbarPlacementPointer" },
                 { message: "toolbar-placement-cancel", source: menuOverlays.dots.contentWindow, handler: "cancelToolbarPlacement" },
                 { message: "toolbar-placement-cancel", source: menuOverlays.grace.contentWindow, handler: "cancelToolbarPlacement" },
@@ -1391,6 +1398,10 @@
                 horizontalMenuFrame.contentWindow
             );
             window.NotePlacementActions.initialize(horizontalMenuFrame.contentWindow);
+            window.ClefActions.initialize(
+                writeFrame.contentWindow,
+                document.getElementById("musicxml-score")
+            );
             window.HistoryActions.initialize(writeFrame.contentWindow);
             window.FileActions.initialize({
                 fileMenuWindow: menuOverlays.file.contentWindow,
