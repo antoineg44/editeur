@@ -61,6 +61,14 @@
       height: auto;
     }
 
+    .score-change--removed {
+      filter: drop-shadow(0 0 2px rgb(198, 40, 40, 0.75));
+    }
+
+    .score-change--added {
+      filter: drop-shadow(0 0 2px rgb(46, 125, 50, 0.75));
+    }
+
     .score-version-label {
       position: absolute;
       top: 8px;
@@ -205,18 +213,170 @@
       })
     );
 
-    async function renderScore(container, display, content, request) {
-      const document = new DOMParser().parseFromString(content, "application/xml");
-      const rootName = document.documentElement.localName;
-      if (document.querySelector("parsererror") ||
+    function parseScore(content) {
+      const xmlDocument = new DOMParser().parseFromString(content, "application/xml");
+      const rootName = xmlDocument.documentElement.localName;
+      if (xmlDocument.querySelector("parsererror") ||
           !["score-partwise", "score-timewise"].includes(rootName)) {
         throw new Error("Le document ne contient pas une partition MusicXML valide.");
       }
+      return xmlDocument;
+    }
 
+    function getAncestor(element, localName) {
+      let ancestor = element.parentElement;
+      while (ancestor && ancestor.localName !== localName) ancestor = ancestor.parentElement;
+      return ancestor;
+    }
+
+    function getChildText(element, localName) {
+      return Array.from(element.children)
+        .find(child => child.localName === localName)?.textContent.trim() || "1";
+    }
+
+    function getXmlSignature(element) {
+      const attributes = Array.from(element.attributes)
+        .map(attribute => [attribute.name, attribute.value])
+        .sort(([left], [right]) => left.localeCompare(right));
+      const children = Array.from(element.children).map(getXmlSignature);
+      return JSON.stringify([
+        element.localName,
+        attributes,
+        children.length ? children : element.textContent.trim()
+      ]);
+    }
+
+    function getNotesByMeasureAndVoice(xmlDocument) {
+      const measures = new WeakMap();
+      const root = xmlDocument.documentElement;
+      if (root.localName === "score-partwise") {
+        Array.from(root.children).filter(element => element.localName === "part")
+          .forEach(part => {
+            Array.from(part.children).filter(element => element.localName === "measure")
+              .forEach((measure, index) => measures.set(measure, index));
+          });
+      } else {
+        Array.from(root.children).filter(element => element.localName === "measure")
+          .forEach((measure, index) => measures.set(measure, index));
+      }
+
+      const groups = new Map();
+      const notes = Array.from(root.getElementsByTagName("*"))
+        .filter(element => element.localName === "note");
+      for (const note of notes) {
+        const measure = getAncestor(note, "measure");
+        const part = getAncestor(note, "part");
+        if (!measure || !part) continue;
+        const key = JSON.stringify([
+          part.getAttribute("id") || "part",
+          measures.get(measure) ?? -1,
+          getChildText(note, "staff"),
+          getChildText(note, "voice")
+        ]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ element: note, signature: getXmlSignature(note) });
+      }
+      return groups;
+    }
+
+    function findChangedNotes(originalDocument, currentDocument) {
+      const originalGroups = getNotesByMeasureAndVoice(originalDocument);
+      const currentGroups = getNotesByMeasureAndVoice(currentDocument);
+      const removed = new Set();
+      const added = new Set();
+
+      for (const key of new Set([...originalGroups.keys(), ...currentGroups.keys()])) {
+        const before = originalGroups.get(key) || [];
+        const after = currentGroups.get(key) || [];
+        const matches = Array.from(
+          { length: before.length + 1 },
+          () => new Uint32Array(after.length + 1)
+        );
+        for (let beforeIndex = before.length - 1; beforeIndex >= 0; beforeIndex--) {
+          for (let afterIndex = after.length - 1; afterIndex >= 0; afterIndex--) {
+            matches[beforeIndex][afterIndex] =
+              before[beforeIndex].signature === after[afterIndex].signature
+                ? matches[beforeIndex + 1][afterIndex + 1] + 1
+                : Math.max(
+                  matches[beforeIndex + 1][afterIndex],
+                  matches[beforeIndex][afterIndex + 1]
+                );
+          }
+        }
+
+        let beforeIndex = 0;
+        let afterIndex = 0;
+        while (beforeIndex < before.length || afterIndex < after.length) {
+          if (beforeIndex < before.length && afterIndex < after.length &&
+              before[beforeIndex].signature === after[afterIndex].signature) {
+            beforeIndex++;
+            afterIndex++;
+          } else if (beforeIndex < before.length &&
+              (afterIndex >= after.length ||
+                matches[beforeIndex + 1][afterIndex] >= matches[beforeIndex][afterIndex + 1])) {
+            removed.add(before[beforeIndex++].element);
+          } else {
+            added.add(after[afterIndex++].element);
+          }
+        }
+      }
+      return { removed, added };
+    }
+
+    function colorSvgElement(svgElement, container, changeClass, color) {
+      if (!svgElement || !container.contains(svgElement)) return;
+      svgElement.classList.add(changeClass);
+      const shapes = [
+        svgElement,
+        ...svgElement.querySelectorAll(
+          "path, circle, ellipse, line, polygon, polyline, rect, text, tspan"
+        )
+      ];
+      for (const shape of shapes) {
+        const style = window.getComputedStyle(shape);
+        if (style.fill !== "none") {
+          shape.style.setProperty("fill", color, "important");
+        }
+        if (style.stroke !== "none") {
+          shape.style.setProperty("stroke", color, "important");
+        }
+      }
+    }
+
+    function colorChangedNotes(display, container, changedNotes, changeClass, color) {
+      for (const measure of display.GraphicSheet.measureList.flat(Infinity)) {
+        for (const staffEntry of measure.staffEntries || []) {
+          for (const voiceEntry of staffEntry.graphicalVoiceEntries || []) {
+            for (const graphicalNote of voiceEntry.notes || []) {
+              const sourceNote = graphicalNote.sourceNote?.SourceXmlElement;
+              if (!changedNotes.has(sourceNote)) continue;
+              colorSvgElement(graphicalNote.getSVGGElement?.(), container, changeClass, color);
+            }
+          }
+          for (const graphicalLyric of staffEntry.lyricsEntries || []) {
+            const voiceNotes = graphicalLyric.lyricsEntry?.parent?.notes || [];
+            const hasChangedNote = voiceNotes.some(note =>
+              changedNotes.has(note.SourceXmlElement || note.sourceNote?.SourceXmlElement)
+            );
+            if (hasChangedNote) {
+              colorSvgElement(
+                graphicalLyric.graphicalLabel?.SVGNode,
+                container,
+                changeClass,
+                color
+              );
+            }
+          }
+        }
+      }
+    }
+
+    async function renderScore(container, display, xmlDocument, request, changedNotes, changeClass, color) {
       container.replaceChildren();
-      await display.load(document);
+      await display.load(xmlDocument);
       if (request !== renderRequest) return;
       display.render();
+      colorChangedNotes(display, container, changedNotes, changeClass, color);
     }
 
     function renderComparison(comparison) {
@@ -233,10 +393,28 @@
       const render = renderQueue.then(async () => {
         if (request !== renderRequest) return;
         try {
-          await Promise.all([
-            renderScore(beforeContainer, scoreDisplays[0], comparison.original, request),
-            renderScore(afterContainer, scoreDisplays[1], comparison.current, request)
-          ]);
+          const originalDocument = parseScore(comparison.original);
+          const currentDocument = parseScore(comparison.current);
+          const changedNotes = findChangedNotes(originalDocument, currentDocument);
+          await renderScore(
+            beforeContainer,
+            scoreDisplays[0],
+            originalDocument,
+            request,
+            changedNotes.removed,
+            "score-change--removed",
+            "#c62828"
+          );
+          if (request !== renderRequest) return;
+          await renderScore(
+            afterContainer,
+            scoreDisplays[1],
+            currentDocument,
+            request,
+            changedNotes.added,
+            "score-change--added",
+            "#2e7d32"
+          );
           if (request === renderRequest) emptyState.hidden = true;
         } catch (error) {
           if (request !== renderRequest) return;
