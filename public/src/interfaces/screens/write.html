@@ -1791,6 +1791,15 @@
         if (!paletteButton) return;
 
         event.stopImmediatePropagation();
+        const activeClefButton = Array.from(
+          document.querySelectorAll('button[class*="_paletteButton_"][aria-pressed="true"]')
+        ).find(item =>
+          item.closest(".viritura-palette-row")
+            ?.querySelector("._title_eh69h_51")?.textContent.trim() === "Clef"
+        );
+        const clefSection = paletteButton.closest(".viritura-palette-row");
+        const isClefPaletteButton = clefSection
+          ?.querySelector("._title_eh69h_51")?.textContent.trim() === "Clef";
         const pressed = paletteButton.getAttribute("aria-pressed") !== "true";
         document.querySelectorAll('button[class*="_paletteButton_"][aria-pressed="true"]').forEach(item => {
           item.setAttribute("aria-pressed", "false");
@@ -1798,6 +1807,59 @@
         });
         paletteButton.setAttribute("aria-pressed", String(pressed));
         paletteButton.dataset.active = String(pressed);
+        if (isClefPaletteButton) {
+          window.parent.postMessage({
+            channel: "viritura-index-new",
+            type: "clef-placement",
+            clef: paletteButton.dataset.ui,
+            active: pressed
+          }, "*");
+        } else if (activeClefButton) {
+          window.parent.postMessage({
+            channel: "viritura-index-new",
+            type: "clef-placement",
+            clef: activeClefButton.dataset.ui,
+            active: false
+          }, "*");
+        }
+      });
+
+      window.ButtonActionList.add(document, "keydown", "Cancel clef placement", event => {
+        if (event.key !== "Escape") return;
+        const activeClefButton = Array.from(
+          document.querySelectorAll('button[class*="_paletteButton_"][aria-pressed="true"]')
+        ).find(item =>
+          item.closest(".viritura-palette-row")
+            ?.querySelector("._title_eh69h_51")?.textContent.trim() === "Clef"
+        );
+        if (!activeClefButton) return;
+        event.preventDefault();
+        activeClefButton.setAttribute("aria-pressed", "false");
+        activeClefButton.dataset.active = "false";
+        window.parent.postMessage({
+          channel: "viritura-index-new",
+          type: "clef-placement",
+          clef: activeClefButton.dataset.ui,
+          active: false
+        }, "*");
+      });
+
+      window.addEventListener("message", event => {
+        const message = event.data;
+        if (event.source !== window.parent ||
+            (event.origin !== window.location.origin && event.origin !== "null") ||
+            !message || message.channel !== "viritura-index-new" ||
+            message.type !== "clef-placement-state" ||
+            typeof message.clef !== "string" ||
+            typeof message.active !== "boolean") {
+          return;
+        }
+        const button = Array.from(
+          document.querySelectorAll('button[class*="_paletteButton_"][aria-pressed]')
+        ).find(candidate => candidate.dataset.ui === message.clef);
+        if (!button) return;
+        button.setAttribute("aria-pressed", String(message.active));
+        button.dataset.active = String(message.active);
       });
     })();
   </script>
