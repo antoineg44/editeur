@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="../../assets/interface.css">
   <link rel="stylesheet" href="../../assets/navigation.css">
   <script src="../../assets/button-action-list.js"></script>
+  <script src="../../../build/opensheetmusicdisplay.min.js"></script>
   <style>
     html,
     body {
@@ -25,6 +26,107 @@
       flex: 1 1 0%;
       min-height: 0;
       overflow: hidden;
+    }
+
+    .score-comparison {
+      position: relative;
+      display: flex;
+      flex: 1 1 0%;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--canvas-bg, #e0e2ea);
+    }
+
+    .score-version {
+      position: relative;
+      display: flex;
+      flex: 1 1 0%;
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      background: var(--canvas-bg, #e0e2ea);
+    }
+
+    .score-version > div {
+      flex: 1 0 auto;
+      min-width: 0;
+      min-height: 100%;
+      padding: 28px 8px 8px;
+    }
+
+    .score-version svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .score-version-label {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      z-index: 1;
+      padding: 2px 9px;
+      border: 1px solid;
+      border-radius: 999px;
+      font-size: 0.62rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      text-transform: uppercase;
+    }
+
+    .score-version-label--before {
+      border-color: rgba(198, 40, 40, 0.25);
+      color: rgb(198, 40, 40);
+      background: rgba(198, 40, 40, 0.1);
+    }
+
+    .score-version-label--after {
+      border-color: rgba(46, 125, 50, 0.25);
+      color: rgb(46, 125, 50);
+      background: rgba(46, 125, 50, 0.1);
+    }
+
+    .score-comparison-separator {
+      display: flex;
+      flex: 0 0 10px;
+      align-items: stretch;
+      justify-content: center;
+      background: color-mix(in srgb, var(--canvas-bg, #e0e2ea) 82%, var(--surface));
+      box-shadow: rgba(20, 20, 28, 0.08) 1px 0 inset, rgba(20, 20, 28, 0.08) -1px 0 inset;
+    }
+
+    .score-comparison-separator span {
+      width: 1px;
+      background: color-mix(in srgb, var(--text-muted) 30%, transparent);
+    }
+
+    .score-comparison-empty {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      color: var(--text-muted);
+      background: var(--canvas-bg, #e0e2ea);
+      text-align: center;
+    }
+
+    .score-comparison-empty[hidden] {
+      display: none;
+    }
+
+    @media (max-width: 640px) {
+      .score-version > div {
+        padding-right: 4px;
+        padding-left: 4px;
+      }
+
+      .score-comparison-separator {
+        flex-basis: 6px;
+      }
     }
   </style>
 </head>
@@ -58,36 +160,112 @@
         </button>
       </div>
       <div class="review-tab-content" role="tabpanel" aria-label="Partition">
-        <div style="flex: 1 1 0%; min-height: 0px; display: flex; overflow: hidden;">
-          <div
-            style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
-            <div class="static-score">
-              Partition — aperçu statique
-            </div>
-            <div
-              style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(198, 40, 40, 0.25); pointer-events: none; color: rgb(198, 40, 40); background: rgba(198, 40, 40, 0.1);">
-              Before
-            </div>
+        <div class="score-comparison">
+          <div class="score-version">
+            <span class="score-version-label score-version-label--before">Avant</span>
+            <div id="score-before"></div>
           </div>
-          <div role="separator" aria-label="Before and after scores" aria-orientation="vertical"
-            style="display: flex; align-items: stretch; justify-content: center; width: 10px; flex-shrink: 0; background: color-mix(in srgb, var(--canvas-bg, #e0e2ea) 82%, var(--surface)); box-shadow: rgba(20, 20, 28, 0.08) 1px 0px inset, rgba(20, 20, 28, 0.08) -1px 0px inset;">
-            <span style="width: 1px; background: color-mix(in srgb, var(--text-muted) 30%, transparent);"></span>
+          <div class="score-comparison-separator" role="separator" aria-label="Comparaison avant et après"
+            aria-orientation="vertical">
+            <span></span>
           </div>
-          <div
-            style="flex: 1 1 0%; min-width: 0px; overflow: hidden; position: relative; background: var(--canvas-bg, #e0e2ea); cursor: grab;">
-            <div class="static-score">
-              Partition — aperçu statique
-            </div>
-            <div
-              style="position: absolute; top: 8px; left: 10px; font-size: 0.62rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; border: 1px solid rgba(46, 125, 50, 0.25); pointer-events: none; color: rgb(46, 125, 50); background: rgba(46, 125, 50, 0.1);">
-              After
-            </div>
+          <div class="score-version">
+            <span class="score-version-label score-version-label--after">Après</span>
+            <div id="score-after"></div>
           </div>
         </div>
       </div>
+      <p class="score-comparison-empty" role="status" aria-live="polite">
+        Aucune comparaison de partition disponible.
+      </p>
     </div>
   </div>
   <script>
+    const beforeContainer = document.getElementById("score-before");
+    const afterContainer = document.getElementById("score-after");
+    const emptyState = document.querySelector(".score-comparison-empty");
+    const scoreContainers = [beforeContainer, afterContainer];
+    let renderRequest = 0;
+    let renderQueue = Promise.resolve();
+
+    if (!window.opensheetmusicdisplay?.OpenSheetMusicDisplay) {
+      throw new Error("OpenSheetMusicDisplay n’a pas pu être chargé pour la comparaison.");
+    }
+
+    const scoreDisplays = scoreContainers.map(container =>
+      new window.opensheetmusicdisplay.OpenSheetMusicDisplay(container, {
+        backend: "svg",
+        autoResize: true,
+        drawTitle: true,
+        drawSubtitle: true,
+        drawComposer: true,
+        drawPartNames: true,
+        pageFormat: "Endless",
+        pageBackgroundColor: "#FFFFFF"
+      })
+    );
+
+    async function renderScore(container, display, content, request) {
+      const document = new DOMParser().parseFromString(content, "application/xml");
+      const rootName = document.documentElement.localName;
+      if (document.querySelector("parsererror") ||
+          !["score-partwise", "score-timewise"].includes(rootName)) {
+        throw new Error("Le document ne contient pas une partition MusicXML valide.");
+      }
+
+      container.replaceChildren();
+      await display.load(document);
+      if (request !== renderRequest) return;
+      display.render();
+    }
+
+    function renderComparison(comparison) {
+      const request = ++renderRequest;
+      for (const container of scoreContainers) container.replaceChildren();
+      if (!comparison) {
+        emptyState.textContent = "Aucune comparaison de partition disponible.";
+        emptyState.hidden = false;
+        return;
+      }
+
+      emptyState.textContent = "Chargement des partitions…";
+      emptyState.hidden = false;
+      const render = renderQueue.then(async () => {
+        if (request !== renderRequest) return;
+        try {
+          await Promise.all([
+            renderScore(beforeContainer, scoreDisplays[0], comparison.original, request),
+            renderScore(afterContainer, scoreDisplays[1], comparison.current, request)
+          ]);
+          if (request === renderRequest) emptyState.hidden = true;
+        } catch (error) {
+          if (request !== renderRequest) return;
+          console.error("Could not render the before-and-after score comparison.", error);
+          for (const container of scoreContainers) container.replaceChildren();
+          emptyState.textContent = `Impossible d’afficher la comparaison : ${error.message || error}`;
+          emptyState.hidden = false;
+        }
+      });
+      renderQueue = render;
+    }
+
+    window.addEventListener("message", event => {
+      const message = event.data;
+      if (event.source !== window.parent ||
+          (event.origin !== window.location.origin && event.origin !== "null") ||
+          !message || message.channel !== "viritura-review" ||
+          message.type !== "load-comparison") {
+        return;
+      }
+      const comparison = message.comparison;
+      if (comparison !== null &&
+          (!comparison || typeof comparison.original !== "string" ||
+            typeof comparison.current !== "string")) {
+        return;
+      }
+      renderComparison(comparison);
+    });
+
     window.ButtonActionList.add(document, "click", "Navigate review tabs", event => {
       if (!(event.target instanceof Element)) return;
       const tab = event.target.closest('button[role="tab"][data-ui]');
